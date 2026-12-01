@@ -63,6 +63,30 @@ test('black knights face opposite the white knights', () => {
   assert.ok(Math.abs(Math.abs(black.y) - 1) < 1e-6);
 });
 
+test('model geometries are shared by color batches and exposed in debug bounds', () => {
+  const view = new BoardView(new Game());
+  const types = ['p', 'r', 'n', 'b', 'q', 'k'];
+  const models = Object.fromEntries(types.map((type) => [type, new THREE.BoxGeometry(0.04, 0.05, 0.04)]));
+  view.setModelGeometries(models);
+
+  for (const [key, batch] of view.batches) {
+    const type = key.slice(-1);
+    assert.equal(batch.surface.geometry, models[type]);
+    assert.equal(batch.outline.geometry, models[type]);
+  }
+  view.showCaptureGhost('q', 'white', 0, SURFACE_Y, 0);
+  assert.equal(view.captureGhost.geometry, models.q);
+
+  view.setModelDebugVisible(true);
+  assert.equal(view.modelDebugPivots.size, 32);
+  const pivot = view.modelDebugPivots.get('white-p-e2');
+  view.setPiecePose('white-p-e2', 0.04, SURFACE_Y, 0.1, 0.3);
+  assert.ok(Math.abs(pivot.position.x - 0.04) < 1e-6);
+  assert.ok(Math.abs(pivot.rotation.y - 0.3) < 1e-6);
+
+  for (const geometry of Object.values(models)) geometry.dispose();
+});
+
 test('FEN state and later captures and promotions sync without losing piece ids', () => {
   const game = new Game('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
   const view = new BoardView(game);

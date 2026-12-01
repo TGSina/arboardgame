@@ -74,7 +74,7 @@ export function createBoard() {
   surface.name = 'surface';
 
   group.add(slab, surface);
-  return { group, surface };
+  return { group, slab, surface };
 }
 
 export function isDarkSquare(col, row) {

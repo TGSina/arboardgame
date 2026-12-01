@@ -60,10 +60,14 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
     return Number.isFinite(yaw) ? yaw : 0;
   }
 
+  let placeToken = 0;
+
   function reset() {
+    placeToken++;
     state.anchor?.delete?.();
     state.anchor = null;
     state.anchorState = 'none';
+    state.anchorPoseOk = false;
     state.phase = 'placing';
     state.pendingPlace = false;
     state.baseYaw = 0;
@@ -74,6 +78,7 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
   }
 
   function placeBoard(h) {
+    const token = ++placeToken;
     group.matrix.copy(reticle.matrix);
     group.matrixWorldNeedsUpdate = true;
     group.updateMatrixWorld(true);
@@ -86,11 +91,24 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
 
     // the anchor is requested inside the XR frame callback (required by the spec)
     state.anchor = null;
+    state.anchorPoseOk = false;
     if (typeof h.createAnchor === 'function') {
       state.anchorState = 'creating';
       h.createAnchor()
-        .then((a) => { state.anchor = a; state.anchorState = 'ok'; log('anchor ok'); })
-        .catch((err) => { state.anchorState = 'failed: ' + err.name; log('anchor failed: ' + err.message); });
+        .then((a) => {
+          if (token !== placeToken || state.phase !== 'playing') {
+            a?.delete?.();
+            return;
+          }
+          state.anchor = a;
+          state.anchorState = 'ok';
+          log('anchor ok');
+        })
+        .catch((err) => {
+          if (token !== placeToken) return;
+          state.anchorState = 'failed: ' + err.name;
+          log('anchor failed: ' + err.message);
+        });
     } else {
       state.anchorState = 'unsupported';
       log('anchors unsupported');

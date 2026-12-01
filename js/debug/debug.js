@@ -50,8 +50,11 @@ export function createDebug(scene) {
     else { colors[idx * 3] = 1; colors[idx * 3 + 1] = 0.6; colors[idx * 3 + 2] = 0.1; }
   }
 
+  let attachToken = 0;
+
   async function attach(session, viewerSpace) {
-    sources.length = 0;
+    detach();
+    const token = ++attachToken;
     const jobs = [];
     for (let i = -GRID; i <= GRID; i++) {
       for (let j = -GRID; j <= GRID; j++) {
@@ -59,19 +62,34 @@ export function createDebug(scene) {
         jobs.push(session.requestHitTestSource({ space: viewerSpace, offsetRay: ray }).catch(() => null));
       }
     }
-    sources.push(...(await Promise.all(jobs)).filter(Boolean));
+    const created = (await Promise.all(jobs)).filter(Boolean);
+    if (token !== attachToken) {
+      created.forEach((s) => s.cancel?.());
+      return;
+    }
+    sources.push(...created);
   }
 
   function detach() {
+    attachToken++;
     sources.forEach((s) => s.cancel?.());
     sources.length = 0;
   }
 
   function clear() {
     voxels.clear();
+    keys.fill(undefined);
     count = 0; ptr = 0;
     geo.setDrawRange(0, 0);
     stats.points = 0;
+    stats.hits = 0;
+    stats.rays = 0;
+    for (const o of planeObjs.values()) {
+      root.remove(o.group);
+      o.dispose();
+    }
+    planeObjs.clear();
+    stats.planes = -1;
   }
 
   // ---- detected planes (only if the browser supports plane-detection) ----
@@ -133,9 +151,11 @@ export function createDebug(scene) {
       const m = pose.transform.matrix;
       addPoint(m[12], m[13], m[14], m[5] > 0.85);
     }
-    posAttr.needsUpdate = true;
-    colAttr.needsUpdate = true;
-    geo.setDrawRange(0, count);
+    if (stats.hits > 0) {
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+      geo.setDrawRange(0, count);
+    }
     stats.points = count;
     updatePlanes(frame, refSpace);
   }

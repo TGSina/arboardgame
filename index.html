@@ -11,6 +11,14 @@
   </script>
 </head>
 <body>
+  <main id="landing" aria-live="polite">
+    <div class="landing-card">
+      <h1>AR Chess</h1>
+      <p id="landing-title" class="landing-subtitle">Checking WebXR AR support…</p>
+      <p id="landing-message">Preparing camera and surface-tracking availability check.</p>
+      <p class="landing-hint">Play two-player local chess on any flat surface. Use Edit mode after placement to drag, twist, or resize the board.</p>
+    </div>
+  </main>
   <div id="overlay">
     <div id="touchpad"></div>
     <div id="top">
@@ -22,6 +30,7 @@
         <button id="btn-mode" type="button" aria-pressed="false" hidden>Edit</button>
         <button id="btn-reset-transform" type="button" hidden>Reset transform</button>
         <button id="btn-resign" type="button" hidden>Resign</button>
+        <button id="btn-new-game" type="button" hidden>New game</button>
       </div>
       <div id="debug-controls" class="control-group">
         <button id="btn-debug">Debug: ON</button>

@@ -1,7 +1,8 @@
 // Composition root: creates the modules and wires them together. No business logic lives here.
 import { Game } from './core/game.js';
-import { FLAGS, SCALE, TAP_DEDUPE_MS } from './config.js';
+import { DEBUG_LAYER_UPDATE_MS, FLAGS, SCALE, TAP_DEDUPE_MS } from './config.js';
 import { createXRSession } from './xr/session.js';
+import { checkARSupport } from './xr/support.js';
 import { createPlacement } from './xr/placement.js';
 import { setupGestures } from './xr/gestures.js';
 import { BoardManipulation } from './xr/manipulation.js';
@@ -10,6 +11,7 @@ import { createBoardScene } from './view/board-scene.js';
 import { MoveAnimator } from './view/animations.js';
 import { createInteraction } from './view/interaction.js';
 import { MoveHints } from './view/move-hints.js';
+import { ChessModelLoader } from './view/model-loader.js';
 import { createHud } from './ui/hud.js';
 import { createPromotionDialog } from './ui/promotion.js';
 import { createGameDialog } from './ui/game-dialog.js';
@@ -18,9 +20,10 @@ import { createDebugHud } from './debug/debug-hud.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
+  landing: $('landing'), landingTitle: $('landing-title'), landingMessage: $('landing-message'),
   overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'), hud: $('hud'),
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
-  debug: $('btn-debug'), anchor: $('btn-anchor'),
+  newGame: $('btn-new-game'), debug: $('btn-debug'), anchor: $('btn-anchor'),
   zoomIn: $('btn-zoom-in'), zoomOut: $('btn-zoom-out'), promotion: $('promotion-dialog'),
   gameDialog: $('game-dialog'), gameTitle: $('game-title'), gameMessage: $('game-message'),
   gamePrimary: $('game-primary'), gameSecondary: $('game-secondary')
@@ -28,7 +31,20 @@ const el = {
 
 // ---- modules
 const hud = createHud({ statusEl: el.status, hudEl: el.hud, btnDebug: el.debug, btnAnchor: el.anchor });
-const app = createXRSession({ overlay: el.overlay, log: hud.log });
+const app = createXRSession({
+  overlay: el.overlay,
+  log: hud.log,
+  antialias: FLAGS.antialias,
+  shadowMapSize: FLAGS.shadowMapSize,
+  xrFramebufferScale: FLAGS.xrFramebufferScale
+});
+checkARSupport().then((support) => {
+  if (!el.landing) return;
+  el.landing.dataset.state = support.supported ? 'supported' : 'fallback';
+  el.landingTitle.textContent = support.title;
+  el.landingMessage.textContent = support.message;
+  if (!support.supported) hud.log(`ar fallback (${support.code})`);
+});
 const requestedFen = FLAGS.debug || FLAGS.selectionDebug ? new URLSearchParams(location.search).get('fen') : null;
 let game;
 try {
@@ -37,9 +53,25 @@ try {
   game = new Game();
   hud.log(`invalid ?fen=: ${err.message}`);
 }
-const content = createBoardScene({ game });
+const content = createBoardScene({
+  game,
+  shadowMapSize: FLAGS.shadowMapSize,
+  outlines: FLAGS.outlines
+});
 const hints = new MoveHints({ root: content.boardRoot });
 const animator = new MoveAnimator({ boardView: content.boardView });
+if (!FLAGS.modelsProcedural) {
+  new ChessModelLoader().load()
+    .then(({ board, surface, pieces }) => {
+      content.boardView.setModelGeometries(pieces);
+      content.setBoardModel(board, surface);
+      hud.log('chess models loaded');
+    })
+    .catch((error) => {
+      console.warn('Chess model load failed; using procedural set.', error);
+      hud.log(`model load failed; using procedural set: ${error.message}`);
+    });
+}
 const DRAW_LABELS = {
   'insufficient-material': 'insufficient material',
   'threefold-repetition': 'threefold repetition',
@@ -54,10 +86,16 @@ function statusText(status, san) {
   const move = san ? ` · ${san}` : '';
   return `${sideName(status.turn)} to move${status.state === 'check' ? ' - check' : ''}${move}.`;
 }
+function syncGameControls(status = game.status()) {
+  const playing = placement?.state.phase === 'playing';
+  el.resign.hidden = !playing || status.over;
+  el.newGame.hidden = !playing || !status.over;
+}
 function updateGameStatus(status, san) {
   hud.setCheck(status.state === 'check');
   hints.setCheckedKing(status.inCheck ? game.kingSquare(status.inCheck) : null);
   hud.setStatus(statusText(status, san));
+  syncGameControls(status);
 }
 const boardDebug = createBoardDebug();
 content.boardRoot.add(boardDebug);
@@ -81,7 +119,13 @@ const placement = createPlacement({
       el.mode.hidden = true;
       el.resetTransform.hidden = true;
       el.resign.hidden = true;
+      el.newGame.hidden = true;
       setEditMode(false);
+      animator.cancel();
+      content.markShadowDirty();
+      promotionDialog.close();
+      gameDialog?.close();
+      interaction?.cancelPromotion();
       interaction?.clearSelection();
       hints.setCheckedKing(null);
       hud.setCheck(false);
@@ -90,7 +134,6 @@ const placement = createPlacement({
     onPlaced() {
       el.reset.hidden = false;
       el.mode.hidden = false;
-      el.resign.hidden = false;
       updateGameStatus(game.status());
       if (game.status().over) gameDialog.showResult(game.status());
       hud.log('board placed');
@@ -120,6 +163,7 @@ let attaching = false;    // debug hit-test fan is being created
 let lastTapTime = -Infinity;
 let pinchBase = 1;
 let lastHudTs = 0;
+let lastDebugLayerTs = 0;
 interaction = createInteraction({
   camera: app.camera,
   getXRCamera: () => app.renderer.xr.getCamera(app.camera),
@@ -146,7 +190,7 @@ function handleInput(kind, x, y) {
     return;
   }
   if (editMode) return;
-  if (!animator.busy && !promotionDialog.open) interaction.pick(kind, x, y);
+  if (!animator.busy && !promotionDialog.open && !gameDialog.open) interaction.pick(kind, x, y);
 }
 
 gestures = setupGestures(el.touchpad, {
@@ -191,15 +235,24 @@ el.resetTransform.addEventListener('click', () => {
 el.resign.addEventListener('click', () => {
   if (placement.state.phase === 'playing' && !game.status().over) gameDialog.showResign();
 });
+el.newGame.addEventListener('click', () => {
+  gameDialog.close();
+  startNewGame();
+});
 el.anchor.addEventListener('click', () => hud.setAnchorButton(placement.toggleAnchor()));
 el.debug.addEventListener('click', () => setDebug(!debugOn));
 
 // ---- debug on/off (off by default; ?debug=1 starts it on)
 async function attachDebugSources() {
-  if (attaching || dbg.ready || !app.hit.viewerSpace || !app.session) return;
+  const session = app.session;
+  if (attaching || dbg.ready || !app.hit.viewerSpace || !session) return;
   attaching = true;
   try {
-    await dbg.attach(app.session, app.hit.viewerSpace);
+    await dbg.attach(session, app.hit.viewerSpace);
+    if (!debugOn || app.session !== session) {
+      dbg.detach();
+      return;
+    }
     hud.log(`debug fan ready (${dbg.sourceCount} rays)`);
   } catch (err) {
     hud.log('debug attach failed: ' + err.message);
@@ -210,11 +263,13 @@ async function attachDebugSources() {
 
 function setDebug(on) {
   debugOn = on;
+  lastDebugLayerTs = 0;
   interaction.setSelectionDebug(on || FLAGS.selectionDebug);
   hud.setDebugUi(on);
   hud.setAnchorButton(placement.state.useAnchor);
   dbg.setVisible(on);
   boardDebug.visible = on;
+  content.boardView.setModelDebugVisible(on);
   if (on) {
     attachDebugSources();
   } else {
@@ -242,7 +297,6 @@ function startNewGame() {
   hints.clear();
   interaction.clearSelection();
   updateGameStatus(game.status());
-  el.resign.hidden = placement.state.phase !== 'playing';
   hud.log('new game');
 }
 
@@ -254,12 +308,29 @@ function resignGame() {
 }
 
 // ---- frame hooks
-app.onXRFrame((ts, frame, refSpace) => { if (debugOn && dbg.ready) dbg.update(frame, refSpace); });
-app.onTick((ts) => { animator.update(ts); hints.update(ts); });
+app.onXRFrame((ts, frame, refSpace) => {
+  if (debugOn && dbg.ready && ts - lastDebugLayerTs >= DEBUG_LAYER_UPDATE_MS) {
+    lastDebugLayerTs = ts;
+    dbg.update(frame, refSpace);
+  }
+});
+app.onTick((ts) => {
+  const animating = animator.update(ts);
+  hints.update(ts);
+  if (placement.group.visible && content.consumeShadowDirty(animating)) {
+    app.requestShadowUpdate();
+  }
+});
 app.onAfterRender((ts) => {
   if (debugOn && ts - lastHudTs > 250) { lastHudTs = ts; debugHud.update(); }
 });
 app.onHitTestReady(() => { if (debugOn) attachDebugSources(); });
+app.onVisibilityChange((hidden) => {
+  if (hidden) {
+    gestures.reset();
+    manipulation.endDrag();
+  }
+});
 
 // ---- session lifecycle
 app.onSessionStart(() => {
@@ -269,10 +340,10 @@ app.onSessionStart(() => {
 });
 app.onSessionEnd(() => {
   document.body.classList.remove('ar-active');
-  promotionDialog.close();
-  gameDialog.close();
-  interaction.cancelPromotion();
-  interaction.clearSelection();
+  lastDebugLayerTs = 0;
+  gestures.reset();
+  manipulation.endDrag();
+  placement.reset();
   dbg.detach();
   dbg.clear();
 });

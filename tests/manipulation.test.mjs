@@ -41,7 +41,7 @@ test('two-finger transform clamps scale, applies twist, and resets board-local o
   manipulation.transform({ ratio: 20, angleDelta: 0.35 });
 
   assert.equal(boardRoot.scale.x, 3);
-  assert.ok(Math.abs(boardRoot.rotation.y - 1.15) < 1e-6);
+  assert.ok(Math.abs(boardRoot.rotation.y - 0.45) < 1e-6);
 
   manipulation.resetTransform();
 

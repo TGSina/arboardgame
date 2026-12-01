@@ -16,7 +16,7 @@ export function createDebugHud({ app, placement, dbg, content, hud }) {
     const L = [];
 
     L.push(`fps ${perf.fps.toFixed(0)}  frame ${perf.frameMs.toFixed(1)}ms (max ${perf.maxMs.toFixed(0)})  cpu ${perf.cpuMs.toFixed(1)}ms`);
-    L.push(`draws ${perf.calls}  tris ${(perf.triangles / 1000).toFixed(1)}k  geo ${perf.geometries}  tex ${perf.textures}  heap ${perf.heapMB === null ? 'n/a' : perf.heapMB.toFixed(0) + 'MB'}`);
+    L.push(`draws ${perf.calls}  tris ${(perf.triangles / 1000).toFixed(1)}k  geo ${perf.geometries}  tex ${perf.textures}  shd ${perf.shadowUpdates}  heap ${perf.heapMB === null ? 'n/a' : perf.heapMB.toFixed(0) + 'MB'}`);
     L.push(`phase ${state.phase}  scale ${boardRoot.scale.x.toFixed(2)}`);
     L.push(`features: ${(session?.enabledFeatures ?? ['?']).join(', ')}`);
     L.push(`hit-test: ${hit.source ? 'ok' : 'none'}  centre ray: ${hit.centerHit ? 'HIT' : 'miss'}  fan: ${dbg.stats.hits}/${dbg.stats.rays}`);

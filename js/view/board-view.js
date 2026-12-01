@@ -7,11 +7,18 @@ const MAX_PIECES_PER_BATCH = 64;
 const MAX_PIECES = 32;
 
 export class BoardView {
-  constructor(game) {
+  constructor(game, { onChange = null } = {}) {
     this.root = new THREE.Group();
     this.root.name = 'pieces';
+    this.onChange = onChange;
     this.batches = new Map();
     this.pieceInstances = new Map();
+    this.modelGeometries = null;
+    this.currentGame = game;
+    this.modelDebug = new THREE.Group();
+    this.modelDebug.name = 'model-bounds-and-pivots';
+    this.modelDebug.visible = false;
+    this.modelDebugPivots = new Map();
     this.transform = new THREE.Object3D();
     this.pickIds = [];
     this.pickMesh = new THREE.InstancedMesh(
@@ -22,6 +29,7 @@ export class BoardView {
     this.pickMesh.name = 'piece-pickers';
     this.pickMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.pickMesh.frustumCulled = false;
+    this.pickMesh.visible = false;
     this.pickMesh.count = 0;
     this.root.add(this.pickMesh);
 
@@ -40,6 +48,7 @@ export class BoardView {
     this.promotionGhost.name = 'promotion-animation';
     this.promotionGhost.visible = false;
     this.root.add(this.promotionGhost);
+    this.root.add(this.modelDebug);
 
     for (const color of COLORS) {
       const materials = createPieceMaterials(color);
@@ -71,6 +80,7 @@ export class BoardView {
   }
 
   syncFrom(game) {
+    this.currentGame = game;
     this.pieceInstances.clear();
     this.pickIds.length = 0;
     this.pickMesh.count = 0;
@@ -128,10 +138,39 @@ export class BoardView {
       batch.outline.instanceMatrix.needsUpdate = true;
     }
     this.pickMesh.instanceMatrix.needsUpdate = true;
+    if (this.modelDebug.visible) this.#updateModelDebug();
+    this.onChange?.();
   }
 
   getPieceInstance(id) {
     return this.pieceInstances.get(id) ?? null;
+  }
+
+  setModelGeometries(geometries) {
+    for (const type of PIECE_TYPES) {
+      if (!geometries[type]) throw new Error(`Missing model geometry for piece type: ${type}`);
+    }
+    this.modelGeometries = geometries;
+    for (const batch of this.batches.values()) {
+      batch.surface.geometry = geometries[batch.type];
+      batch.outline.geometry = geometries[batch.type];
+    }
+    this.captureGhost.geometry = geometries.p;
+    this.promotionGhost.geometry = geometries.p;
+    if (this.modelDebug.visible) this.#updateModelDebug();
+    this.onChange?.();
+  }
+
+  setOutlinesVisible(visible) {
+    for (const batch of this.batches.values()) {
+      batch.outline.visible = visible;
+    }
+  }
+
+  setModelDebugVisible(visible) {
+    this.modelDebug.visible = visible;
+    if (visible) this.#updateModelDebug();
+    else this.#clearModelDebug();
   }
 
   getPieceIdAtPick(instanceId) {
@@ -144,6 +183,12 @@ export class BoardView {
 
     piece.position.set(x, y, z);
     piece.rotationY = rotationY;
+    const debugPivot = this.modelDebugPivots.get(id);
+    if (debugPivot) {
+      debugPivot.position.copy(piece.position);
+      debugPivot.rotation.y = rotationY;
+      debugPivot.scale.setScalar(scale);
+    }
     this.transform.position.copy(piece.position);
     this.transform.rotation.set(0, rotationY, 0);
     this.transform.scale.setScalar(scale);
@@ -162,11 +207,12 @@ export class BoardView {
     this.transform.updateMatrix();
     this.pickMesh.setMatrixAt(piece.pickInstanceId, this.transform.matrix);
     this.pickMesh.instanceMatrix.needsUpdate = true;
+    this.onChange?.();
     return true;
   }
 
   showCaptureGhost(type, color, x, y, z) {
-    this.captureGhost.geometry = createPieceGeometry(type);
+    this.captureGhost.geometry = this.modelGeometries?.[type] ?? createPieceGeometry(type);
     this.captureGhost.material.color.setHex(color === 'white' ? 0xfff2d6 : 0x24242c);
     this.captureGhost.material.opacity = 1;
     this.captureGhost.position.set(x, y, z);
@@ -182,7 +228,7 @@ export class BoardView {
   }
 
   showPromotionGhost(type, color, x, y, z) {
-    this.promotionGhost.geometry = createPieceGeometry(type);
+    this.promotionGhost.geometry = this.modelGeometries?.[type] ?? createPieceGeometry(type);
     this.promotionGhost.material.color.setHex(color === 'white' ? 0xfff2d6 : 0x24242c);
     this.promotionGhost.material.opacity = 1;
     this.promotionGhost.position.set(x, y, z);
@@ -196,5 +242,35 @@ export class BoardView {
     this.promotionGhost.scale.setScalar(scale);
     this.promotionGhost.material.opacity = scale;
     if (progress >= 1) this.promotionGhost.visible = false;
+  }
+
+  #clearModelDebug() {
+    for (const child of this.modelDebug.children) {
+      child.traverse((object) => {
+        object.geometry?.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+        else object.material?.dispose();
+      });
+    }
+    this.modelDebug.clear();
+    this.modelDebugPivots.clear();
+  }
+
+  #updateModelDebug() {
+    this.#clearModelDebug();
+
+    for (const piece of this.currentGame.pieces()) {
+      const instance = this.pieceInstances.get(piece.id);
+      if (!instance) continue;
+      const geometry = instance.batch.surface.geometry;
+      geometry.computeBoundingBox();
+      const pivot = new THREE.Group();
+      pivot.position.copy(instance.position);
+      pivot.rotation.y = instance.rotationY;
+      pivot.add(new THREE.Box3Helper(geometry.boundingBox.clone(), 0xffc857));
+      pivot.add(new THREE.AxesHelper(0.02));
+      this.modelDebug.add(pivot);
+      this.modelDebugPivots.set(piece.id, pivot);
+    }
   }
 }

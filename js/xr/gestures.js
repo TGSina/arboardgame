@@ -74,5 +74,14 @@ export function setupGestures(el, cb) {
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
 
-  return { recentlyGestured: () => performance.now() - lastGestureTime < 450 };
+  function reset() {
+    pointers.clear();
+    tap = null;
+    pinchStart = null;
+  }
+
+  return {
+    recentlyGestured: () => performance.now() - lastGestureTime < 450,
+    reset
+  };
 }

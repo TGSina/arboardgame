@@ -84,7 +84,7 @@ export class BoardManipulation {
 
   transform({ ratio, angleDelta }) {
     if (!this.transformBase) return;
-    this.boardRoot.rotation.y = this.transformBase.yaw + angleDelta;
+    this.boardRoot.rotation.y = this.transformBase.yaw - angleDelta;
     this.setBoardScale(THREE.MathUtils.clamp(
       this.transformBase.scale * ratio,
       SCALE.MIN,

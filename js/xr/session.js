@@ -3,18 +3,38 @@
 import * as THREE from 'three';
 import { ARButton } from '../../lib/three/addons/webxr/ARButton.js';
 
-export function createXRSession({ overlay, log = () => {} }) {
+export function createXRSession({
+  overlay,
+  log = () => {},
+  antialias = true,
+  shadowMapSize = 1024,
+  xrFramebufferScale = 1
+}) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.01, 20);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x666677, 1.8));
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(devicePixelRatio);
+  const renderer = new THREE.WebGLRenderer({ antialias, alpha: true });
+  renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.xr.enabled = true;
-  renderer.shadowMap.enabled = true;
+  if (xrFramebufferScale !== 1 && typeof renderer.xr.setFramebufferScaleFactor === 'function') {
+    renderer.xr.setFramebufferScaleFactor(xrFramebufferScale);
+  }
+  renderer.shadowMap.enabled = shadowMapSize > 0;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = shadowMapSize > 0;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   document.body.appendChild(renderer.domElement);
+
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    log('webgl context lost');
+  });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+    log('webgl context restored');
+  });
 
   document.body.appendChild(ARButton.createButton(renderer, {
     requiredFeatures: ['hit-test'],
@@ -34,16 +54,27 @@ export function createXRSession({ overlay, log = () => {} }) {
   };
 
   // ---- perf stats (read by the debug HUD) ----
-  const perf = { fps: 0, frameMs: 0, maxMs: 0, cpuMs: 0, calls: 0, triangles: 0, geometries: 0, textures: 0, heapMB: null };
+  const perf = {
+    fps: 0, frameMs: 0, maxMs: 0, cpuMs: 0,
+    calls: 0, triangles: 0, geometries: 0, textures: 0, heapMB: null,
+    shadowUpdates: 0
+  };
   let lastTs = 0, windowStart = 0, windowMax = 0;
 
-  const frameCbs = [], tickCbs = [], afterCbs = [], startCbs = [], endCbs = [], hitReadyCbs = [];
+  const frameCbs = [], tickCbs = [], afterCbs = [], startCbs = [], endCbs = [], hitReadyCbs = [], visCbs = [];
   let hitRequested = false;
 
   async function setupHitTest(xrSession) {
     try {
-      hit.viewerSpace = await xrSession.requestReferenceSpace('viewer');
-      hit.source = await xrSession.requestHitTestSource({ space: hit.viewerSpace });
+      const viewerSpace = await xrSession.requestReferenceSpace('viewer');
+      if (renderer.xr.getSession() !== xrSession) return;
+      const source = await xrSession.requestHitTestSource({ space: viewerSpace });
+      if (renderer.xr.getSession() !== xrSession) {
+        source?.cancel?.();
+        return;
+      }
+      hit.viewerSpace = viewerSpace;
+      hit.source = source;
       log('hit-test ready');
       hitReadyCbs.forEach((cb) => cb(xrSession, hit.viewerSpace));
     } catch (err) {
@@ -88,6 +119,13 @@ export function createXRSession({ overlay, log = () => {} }) {
     perf.heapMB = performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null;
   }
 
+  function syncViewportSize() {
+    if (renderer.xr.isPresenting) return;
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  }
+
   renderer.xr.addEventListener('sessionstart', () => startCbs.forEach((cb) => cb()));
   renderer.xr.addEventListener('sessionend', () => {
     hit.source?.cancel?.();
@@ -96,14 +134,19 @@ export function createXRSession({ overlay, log = () => {} }) {
     hit.centerHit = hit.hasPose = hit.ok = false;
     hit.last = null;
     hitRequested = false;
+    syncViewportSize();
     endCbs.forEach((cb) => cb());
   });
 
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
-  });
+  addEventListener('resize', syncViewportSize);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      lastTs = 0;
+      windowStart = 0;
+      windowMax = 0;
+      visCbs.forEach((cb) => cb(document.hidden));
+    });
+  }
 
   renderer.setAnimationLoop((ts, frame) => {
     const cpuStart = performance.now();
@@ -117,6 +160,9 @@ export function createXRSession({ overlay, log = () => {} }) {
     }
     for (const cb of tickCbs) cb(ts);
 
+    if (renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate) {
+      perf.shadowUpdates++;
+    }
     renderer.render(scene, camera);
 
     updatePerfCost(cpuStart);
@@ -126,11 +172,15 @@ export function createXRSession({ overlay, log = () => {} }) {
   return {
     scene, camera, renderer, hit, perf,
     get session() { return renderer.xr.getSession(); },
+    requestShadowUpdate() {
+      if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+    },
     onXRFrame: (cb) => frameCbs.push(cb),        // (ts, frame, refSpace) only while in an XR session
     onTick: (cb) => tickCbs.push(cb),            // (ts) every frame, XR or not, before render
     onAfterRender: (cb) => afterCbs.push(cb),    // (ts, frame) after render
     onSessionStart: (cb) => startCbs.push(cb),
     onSessionEnd: (cb) => endCbs.push(cb),
-    onHitTestReady: (cb) => hitReadyCbs.push(cb) // (xrSession, viewerSpace)
+    onHitTestReady: (cb) => hitReadyCbs.push(cb), // (xrSession, viewerSpace)
+    onVisibilityChange: (cb) => visCbs.push(cb)
   };
 }
