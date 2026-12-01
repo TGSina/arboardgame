@@ -15,13 +15,15 @@ import { ChessModelLoader } from './view/model-loader.js';
 import { createHud } from './ui/hud.js';
 import { createPromotionDialog } from './ui/promotion.js';
 import { createGameDialog } from './ui/game-dialog.js';
+import { createSoundEffects } from './ui/sound-effects.js';
 import { createDebug, createBoardDebug } from './debug/debug.js';
 import { createDebugHud } from './debug/debug-hud.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
   landing: $('landing'), landingTitle: $('landing-title'), landingMessage: $('landing-message'),
-  overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'), hud: $('hud'),
+  overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'),
+  turn: $('turn-indicator'), turnLabel: $('turn-label'), hud: $('hud'),
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
   newGame: $('btn-new-game'), debug: $('btn-debug'), anchor: $('btn-anchor'),
   zoomIn: $('btn-zoom-in'), zoomOut: $('btn-zoom-out'), promotion: $('promotion-dialog'),
@@ -30,7 +32,16 @@ const el = {
 };
 
 // ---- modules
-const hud = createHud({ statusEl: el.status, hudEl: el.hud, btnDebug: el.debug, btnAnchor: el.anchor });
+const hud = createHud({
+  statusEl: el.status, turnEl: el.turn, turnLabelEl: el.turnLabel,
+  hudEl: el.hud, btnDebug: el.debug, btnAnchor: el.anchor
+});
+const sound = createSoundEffects({
+  onError: (message) => {
+    hud.log(message);
+    hud.flashStatus(message);
+  }
+});
 const app = createXRSession({
   overlay: el.overlay,
   log: hud.log,
@@ -92,6 +103,7 @@ function syncGameControls(status = game.status()) {
   el.newGame.hidden = !playing || !status.over;
 }
 function updateGameStatus(status, san) {
+  hud.setTurn(status);
   hud.setCheck(status.state === 'check');
   hints.setCheckedKing(status.inCheck ? game.kingSquare(status.inCheck) : null);
   hud.setStatus(statusText(status, san));
@@ -129,13 +141,17 @@ const placement = createPlacement({
       interaction?.clearSelection();
       hints.setCheckedKing(null);
       hud.setCheck(false);
+      hud.setTurn(null);
       hud.setStatus('Scan a flat surface (move the phone slowly). Tap when the cyan grid sits where you want the board. Pinch to resize.');
     },
     onPlaced() {
       el.reset.hidden = false;
       el.mode.hidden = false;
       updateGameStatus(game.status());
-      if (game.status().over) gameDialog.showResult(game.status());
+      if (game.status().over) {
+        sound.play('game-over');
+        gameDialog.showResult(game.status());
+      }
       hud.log('board placed');
     }
   }
@@ -173,6 +189,7 @@ interaction = createInteraction({
   hints,
   animator,
   hud,
+  sound,
   onStatus: updateGameStatus,
   onGameOver: (status) => gameDialog.showResult(status),
   selectionDebug: FLAGS.selectionDebug,
@@ -201,15 +218,20 @@ gestures = setupGestures(el.touchpad, {
   onDrag: (x, y) => {
     if (editMode && !animator.busy && !promotionDialog.open && !gameDialog.open) manipulation.dragTo(x, y);
   },
-  onPinchStart: () => {
+  onDragEnd: () => manipulation.endDrag(),
+  onPinchStart: (gesture) => {
     if (animator.busy || promotionDialog.open || gameDialog.open) return;
     manipulation.endDrag();
-    if (editMode) manipulation.startTransform();
+    if (editMode) {
+      manipulation.startTransform();
+      manipulation.beginDrag(gesture.centerX, gesture.centerY);
+    }
     else pinchBase = content.boardRoot.scale.x;
   },
-  onTransform: ({ ratio, angleDelta }) => {
+  onTransform: ({ ratio, angleDelta, centerX, centerY }) => {
     if (animator.busy || promotionDialog.open || gameDialog.open) return;
     if (editMode) {
+      manipulation.dragTo(centerX, centerY);
       manipulation.transform({ ratio, angleDelta });
     } else {
       content.setBoardScale(pinchBase * ratio);
@@ -227,7 +249,10 @@ const zoom = (factor) => hud.flashStatus(`Board scale ×${content.setBoardScale(
 el.zoomIn.addEventListener('click', () => zoom(SCALE.STEP));
 el.zoomOut.addEventListener('click', () => zoom(1 / SCALE.STEP));
 el.reset.addEventListener('click', () => placement.reset());
-el.mode.addEventListener('click', () => setEditMode(!editMode));
+el.mode.addEventListener('click', () => {
+  setEditMode(!editMode);
+  hud.flashStatus(editMode ? 'Edit: drag to move; pinch to move, rotate and resize' : 'Play mode');
+});
 el.resetTransform.addEventListener('click', () => {
   manipulation.resetTransform();
   hud.flashStatus('Board transform reset');
@@ -303,6 +328,7 @@ function startNewGame() {
 function resignGame() {
   if (!game.resign()) return;
   const status = game.status();
+  sound.play('game-over');
   updateGameStatus(status);
   gameDialog.showResult(status);
 }

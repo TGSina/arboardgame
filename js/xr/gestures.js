@@ -63,8 +63,16 @@ export function setupGestures(el, cb) {
     if (wasPinch) {
       lastGestureTime = performance.now();
       if (pointers.size < 2) cb.onPinchEnd?.();
-    } else if (e.type === 'pointerup' && tap?.ok && performance.now() - tap.t < 500) {
-      cb.onTap(e.clientX, e.clientY);
+      if (pointers.size === 1) {
+        const [remaining] = pointers.values();
+        tap = { x: remaining.x, y: remaining.y, t: performance.now(), ok: false };
+        cb.onDragStart?.(remaining.x, remaining.y);
+      }
+    } else {
+      if (e.type === 'pointerup' && tap?.ok && performance.now() - tap.t < 500) {
+        cb.onTap(e.clientX, e.clientY);
+      }
+      cb.onDragEnd?.();
     }
     if (pointers.size === 0) {
       tap = null;

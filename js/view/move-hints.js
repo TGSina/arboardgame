@@ -8,6 +8,7 @@ const SELECTED_COLOR = new THREE.Color(0x00d8ff);
 const DEBUG_SELECTED_COLOR = new THREE.Color(0xffe34d);
 const LAST_FROM_COLOR = new THREE.Color(0xffc857);
 const LAST_TO_COLOR = new THREE.Color(0xff7a45);
+const EMPTY_TARGET_COLOR = new THREE.Color(0x35f0c2);
 
 export class MoveHints {
   constructor({ root }) {
@@ -20,17 +21,22 @@ export class MoveHints {
     this.checkedSquare = null;
 
     this.emptyTargets = new THREE.InstancedMesh(
-      new THREE.CircleGeometry(0.009, 20).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x182018, transparent: true, opacity: 0.48, depthWrite: false }),
+      new THREE.CircleGeometry(0.015, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: EMPTY_TARGET_COLOR, transparent: true, opacity: 0.78, depthWrite: false }),
       MAX_HINTS
     );
     this.captureTargets = new THREE.InstancedMesh(
-      new THREE.RingGeometry(0.012, 0.019, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xf04444, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.RingGeometry(0.014, 0.022, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xff4b55, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide }),
       MAX_HINTS
     );
+    this.selectedTile = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(SQUARE * 0.92, SQUARE * 0.92).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: SELECTED_COLOR, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }),
+      1
+    );
     this.focus = new THREE.InstancedMesh(
-      new THREE.RingGeometry(0.020, 0.024, 32).rotateX(-Math.PI / 2),
+      new THREE.RingGeometry(0.022, 0.026, 32).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }),
       3
     );
@@ -43,11 +49,13 @@ export class MoveHints {
 
     this.emptyTargets.name = 'empty-move-hints';
     this.captureTargets.name = 'capture-move-hints';
+    this.selectedTile.name = 'selected-square-fill';
     this.focus.name = 'square-highlights';
     this.emptyTargets.count = 0;
     this.captureTargets.count = 0;
+    this.selectedTile.count = 0;
     this.focus.count = 0;
-    this.root.add(this.emptyTargets, this.captureTargets, this.focus, this.checkPulse);
+    this.root.add(this.emptyTargets, this.captureTargets, this.selectedTile, this.focus, this.checkPulse);
     root.add(this.root);
   }
 
@@ -119,6 +127,7 @@ export class MoveHints {
 
   #updateFocus() {
     let count = 0;
+    this.selectedTile.count = 0;
     if (this.lastMove) {
       const from = squareToColRow(this.lastMove.from);
       const to = squareToColRow(this.lastMove.to);
@@ -129,11 +138,16 @@ export class MoveHints {
     }
     if (this.selectedSquare) {
       const selected = squareToColRow(this.selectedSquare);
+      this.#setSquareMatrix(this.selectedTile, 0, selected.col, selected.row, HINT_Y);
+      this.selectedTile.count = 1;
+      this.selectedTile.setColorAt(0, this.selectionDebug ? DEBUG_SELECTED_COLOR : SELECTED_COLOR);
       this.#setSquareMatrix(this.focus, count, selected.col, selected.row, HINT_Y);
       this.focus.setColorAt(count++, this.selectionDebug ? DEBUG_SELECTED_COLOR : SELECTED_COLOR);
     }
     this.focus.count = count;
+    this.selectedTile.instanceMatrix.needsUpdate = true;
     this.focus.instanceMatrix.needsUpdate = true;
+    if (this.selectedTile.instanceColor) this.selectedTile.instanceColor.needsUpdate = true;
     if (this.focus.instanceColor) this.focus.instanceColor.needsUpdate = true;
   }
 }

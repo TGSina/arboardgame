@@ -19,6 +19,8 @@ export class BoardManipulation {
     this.boardStart = new THREE.Vector3();
     this.anchorPosition = new THREE.Vector3();
     this.targetWorld = new THREE.Vector3();
+    this.planeNormal = new THREE.Vector3(0, 1, 0);
+    this.anchorOffset = new THREE.Vector3();
     this.inverseAnchor = new THREE.Matrix4();
     this.dragActive = false;
     this.transformBase = null;
@@ -37,10 +39,8 @@ export class BoardManipulation {
     this.placement.group.updateWorldMatrix(true, false);
     this.boardRoot.updateWorldMatrix(true, false);
     this.boardRoot.getWorldPosition(this.boardStart);
-    this.dragPlane.setFromNormalAndCoplanarPoint(
-      new THREE.Vector3(0, 1, 0),
-      this.boardStart
-    );
+    this.planeNormal.set(0, 1, 0).transformDirection(this.placement.group.matrixWorld);
+    this.dragPlane.setFromNormalAndCoplanarPoint(this.planeNormal, this.boardStart);
     if (!this.#setRay(x, y) || !this.raycaster.ray.intersectPlane(this.dragPlane, this.dragStart)) {
       this.dragActive = false;
       return false;
@@ -56,15 +56,13 @@ export class BoardManipulation {
     this.placement.group.updateWorldMatrix(true, false);
     this.anchorPosition.setFromMatrixPosition(this.placement.group.matrixWorld);
     this.targetWorld.copy(this.boardStart).add(this.dragPoint).sub(this.dragStart);
-    let offsetX = this.targetWorld.x - this.anchorPosition.x;
-    let offsetZ = this.targetWorld.z - this.anchorPosition.z;
-    const distance = Math.hypot(offsetX, offsetZ);
+    this.anchorOffset.copy(this.targetWorld).sub(this.anchorPosition);
+    this.anchorOffset.addScaledVector(this.planeNormal, -this.anchorOffset.dot(this.planeNormal));
+    const distance = this.anchorOffset.length();
     if (distance > MAX_TABLE_OFFSET) {
-      const ratio = MAX_TABLE_OFFSET / distance;
-      offsetX *= ratio;
-      offsetZ *= ratio;
+      this.anchorOffset.multiplyScalar(MAX_TABLE_OFFSET / distance);
     }
-    this.targetWorld.set(this.anchorPosition.x + offsetX, this.boardStart.y, this.anchorPosition.z + offsetZ);
+    this.targetWorld.copy(this.anchorPosition).add(this.anchorOffset);
     this.inverseAnchor.copy(this.placement.group.matrixWorld).invert();
     this.boardRoot.position.copy(this.targetWorld.applyMatrix4(this.inverseAnchor));
     this.boardRoot.updateWorldMatrix(true, false);

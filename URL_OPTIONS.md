@@ -45,4 +45,4 @@ ar-test.html?overlay=1&aa=1
 
 ## Interface controls
 
-Board mode is not a query option. Once the board is placed, use **Edit** to enable one-finger translation and two-finger scale/rotation; use **Play** to return to chess taps and pinch-to-scale. **Reset transform** restores the board's placement-relative position, facing, and scale without changing the AR anchor.
+Board mode is not a query option. Once the board is placed, use **Edit** to enable one-finger translation and two-finger translation, scale, and rotation; use **Play** to return to chess taps and pinch-to-scale. **Reset transform** restores the board's placement-relative position, facing, and scale without changing the AR anchor.

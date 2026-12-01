@@ -1,5 +1,5 @@
 // DOM overlay controller: status line, debug text panel, log lines, debug-button state.
-export function createHud({ statusEl, hudEl, btnDebug, btnAnchor }) {
+export function createHud({ statusEl, turnEl, turnLabelEl, hudEl, btnDebug, btnAnchor }) {
   const logLines = [];
   const t0 = performance.now();
   let baseStatus = '';
@@ -12,6 +12,24 @@ export function createHud({ statusEl, hudEl, btnDebug, btnAnchor }) {
 
   function setCheck(on) {
     statusEl.classList.toggle('is-check', on);
+  }
+
+  function setTurn(status) {
+    if (!status) {
+      turnEl.hidden = true;
+      return;
+    }
+
+    turnEl.hidden = false;
+    turnEl.dataset.turn = status.over && status.winner ? status.winner : status.turn;
+    turnEl.dataset.state = status.state;
+    if (status.state === 'checkmate' || status.state === 'resigned') {
+      turnLabelEl.textContent = `${status.winner} wins`;
+    } else if (status.over) {
+      turnLabelEl.textContent = 'Draw';
+    } else {
+      turnLabelEl.textContent = `${status.turn} to move`;
+    }
   }
 
   /** Shows text briefly, then restores the base status. */
@@ -40,5 +58,5 @@ export function createHud({ statusEl, hudEl, btnDebug, btnAnchor }) {
     hudEl.textContent = text;
   }
 
-  return { setStatus, setCheck, flashStatus, log, setDebugUi, setAnchorButton, render, getLog: () => logLines };
+  return { setStatus, setCheck, setTurn, flashStatus, log, setDebugUi, setAnchorButton, render, getLog: () => logLines };
 }

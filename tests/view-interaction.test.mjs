@@ -37,6 +37,7 @@ test('move hints pool empty, capture, selected, and last-move overlays', () => {
 
   assert.equal(hints.emptyTargets.count, 1);
   assert.equal(hints.captureTargets.count, 1);
+  assert.equal(hints.selectedTile.count, 1);
   assert.equal(hints.focus.count, 3);
   assert.equal(hints.checkPulse.visible, true);
   hints.update(100);
@@ -44,8 +45,35 @@ test('move hints pool empty, capture, selected, and last-move overlays', () => {
   hints.clear();
   assert.equal(hints.emptyTargets.count, 0);
   assert.equal(hints.captureTargets.count, 0);
+  assert.equal(hints.selectedTile.count, 0);
   assert.equal(hints.focus.count, 0);
   assert.equal(hints.checkPulse.visible, false);
+});
+
+test('check and checkmate moves request their dedicated audio cues', () => {
+  const checkGame = new Game('7k/8/8/8/8/8/6Q1/6K1 w - - 0 1');
+  const checkState = makeInteraction(checkGame);
+  checkState.interaction.tapPiece('g2');
+  const check = checkState.interaction.tapSquare('h2');
+  assert.equal(check.status.state, 'check');
+  assert.equal(checkState.soundCalls.at(-1), 'check');
+
+  const mateState = makeInteraction(new Game());
+  const play = (from, to) => {
+    mateState.interaction.tapPiece(from);
+    const result = mateState.interaction.tapSquare(to);
+    assert.ok(result?.ok, `${from}-${to} rejected`);
+    mateState.animator.update(0);
+    mateState.animator.update(11);
+    return result;
+  };
+  play('f2', 'f3');
+  play('e7', 'e5');
+  play('g2', 'g4');
+  const mate = play('d8', 'h4');
+  assert.equal(mate.status.state, 'checkmate');
+  assert.equal(mateState.soundCalls.at(-1), 'game-over');
+  assert.equal(mateState.soundCalls.includes('check'), false);
 });
 
 test('knight slide uses an arc and settles exactly on its legal destination', () => {
@@ -132,15 +160,18 @@ function makeInteraction(game, onPromotionRequired = () => {}) {
   const hints = new MoveHints({ root: boardRoot });
   const animator = new MoveAnimator({ boardView, duration: 10 });
   const feedback = [];
+  const soundCalls = [];
   const hud = { flashStatus: (text) => feedback.push(text), setStatus: (text) => feedback.push(text) };
   const controller = new THREE.Group();
   const interaction = createInteraction({
     camera: new THREE.PerspectiveCamera(),
     controller,
     content: { boardRoot, boardView, surface },
-    game, hints, animator, hud, onPromotionRequired
+    game, hints, animator, hud,
+    sound: { play: (effect) => soundCalls.push(effect) },
+    onPromotionRequired
   });
-  return { interaction, boardRoot, controller, boardView, hints, animator, feedback };
+  return { interaction, boardRoot, controller, boardView, hints, animator, feedback, soundCalls };
 }
 
 test('ray selection uses the square at board height instead of a neighboring piece hitbox', () => {
@@ -190,9 +221,11 @@ test('selection follows turn, shows only legal targets, switches and deselects',
 
 test('legal target taps and enemy-piece taps move state and animate captures', () => {
   const game = new Game();
-  const { interaction, boardView, animator } = makeInteraction(game);
+  const { interaction, boardView, animator, soundCalls } = makeInteraction(game);
   interaction.tapPiece('e2');
+  assert.equal(soundCalls.at(-1), 'select');
   assert.ok(interaction.tapSquare('e4').ok);
+  assert.equal(soundCalls.at(-1), 'move');
   assert.equal(interaction.tapPiece('d7'), false);
   animator.update(0);
   animator.update(10);
@@ -204,6 +237,7 @@ test('legal target taps and enemy-piece taps move state and animate captures', (
   interaction.tapPiece('e4');
   const capture = interaction.tapPiece('d5');
   assert.ok(capture.ok);
+  assert.equal(soundCalls.at(-1), 'capture');
   assert.equal(game.pieces().length, 31);
   assert.equal(boardView.getPieceInstance('black-p-d7'), null);
   assert.equal(animator.busy, true);

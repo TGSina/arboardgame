@@ -28,6 +28,17 @@ body.ar-active #landing { display: none; }
   top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left));
   width: min(58vw, 360px); display: flex; flex-direction: column; align-items: flex-start; }
 
+#turn-indicator { display: flex; align-items: center; gap: 9px; min-height: 36px;
+  padding: 6px 12px; border: 1px solid rgba(255,255,255,.5); border-radius: 999px;
+  background: rgba(15,18,24,.92); color: #fff; font-size: 13px; font-weight: 800;
+  letter-spacing: .06em; text-transform: uppercase; box-shadow: 0 3px 14px rgba(0,0,0,.4); }
+#turn-indicator[data-turn="white"] { background: rgba(245,236,208,.96); color: #191714; border-color: #fff; }
+#turn-indicator[data-turn="black"] { background: rgba(25,27,34,.96); color: #fff; border-color: #aeb8cb; }
+#turn-indicator[data-state="check"] { box-shadow: 0 0 0 2px rgba(255,75,75,.9), 0 3px 14px rgba(0,0,0,.4); }
+.turn-marker { width: 14px; height: 14px; border-radius: 50%; flex: 0 0 14px;
+  background: #f5ecd0; border: 2px solid currentColor; box-sizing: border-box; }
+#turn-indicator[data-turn="black"] .turn-marker { background: #181a20; }
+
 #status { margin-top: 10px; padding: 8px 14px; border-radius: 12px;
   background: rgba(0,0,0,.65); color: #fff; font-size: 15px; text-align: left; }
 
@@ -51,6 +62,7 @@ body.ar-active #landing { display: none; }
 
 @media (max-width: 420px) {
   #top { width: min(52vw, 220px); }
+  #turn-indicator { min-height: 32px; font-size: 12px; }
   #status { font-size: 13px; }
   #controls button { padding: 10px 12px; font-size: 14px; }
 }

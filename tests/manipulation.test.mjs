@@ -49,3 +49,16 @@ test('two-finger transform clamps scale, applies twist, and resets board-local o
   assert.ok(Math.abs(boardRoot.rotation.y - 0.4) < 1e-6);
   assert.deepEqual(boardRoot.scale.toArray(), [1, 1, 1]);
 });
+
+test('drag follows a rotated placement plane without lifting the board off that plane', () => {
+  const { manipulation, boardRoot, placementGroup } = makeManipulation();
+  placementGroup.rotation.z = Math.PI / 4;
+  placementGroup.updateMatrixWorld(true);
+
+  assert.equal(manipulation.beginDrag(50, 50), true);
+  assert.equal(manipulation.dragTo(60, 50), true);
+  const boardPosition = new THREE.Vector3();
+  boardRoot.getWorldPosition(boardPosition);
+  const planeNormal = new THREE.Vector3(0, 1, 0).transformDirection(placementGroup.matrixWorld);
+  assert.ok(Math.abs(boardPosition.dot(planeNormal)) < 1e-6);
+});

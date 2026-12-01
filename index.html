@@ -16,12 +16,16 @@
       <h1>AR Chess</h1>
       <p id="landing-title" class="landing-subtitle">Checking WebXR AR support…</p>
       <p id="landing-message">Preparing camera and surface-tracking availability check.</p>
-      <p class="landing-hint">Play two-player local chess on any flat surface. Use Edit mode after placement to drag, twist, or resize the board.</p>
+      <p class="landing-hint">Play two-player local chess on any flat surface. After placement, use Edit mode to drag with one finger or use two fingers to move, twist, and resize.</p>
     </div>
   </main>
   <div id="overlay">
     <div id="touchpad"></div>
     <div id="top">
+      <div id="turn-indicator" hidden aria-live="polite" aria-atomic="true">
+        <span class="turn-marker" aria-hidden="true"></span>
+        <span id="turn-label"></span>
+      </div>
       <div id="status"></div>
       <pre id="hud"></pre>
     </div>

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { colRowToSquare } from '../core/squares.js';
 import { localToSquare } from './board.js';
 
-export function createInteraction({ camera, getXRCamera, controller, content, game, hints, animator, hud, onPromotionRequired, onStatus, onGameOver, selectionDebug = false }) {
+export function createInteraction({ camera, getXRCamera, controller, content, game, hints, animator, hud, sound = null, onPromotionRequired, onStatus, onGameOver, selectionDebug = false }) {
   const { boardRoot, surface, boardView } = content;
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -25,6 +25,7 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     selectedSquare = piece.square;
     hints.setSelected(piece.square);
     hints.setTargets(game.legalTargetsFrom(piece.square));
+    sound?.play('select');
   }
 
   function snapshotPieces() {
@@ -70,6 +71,10 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     animator.start(result.move, before);
     hints.setCheckedKing?.(result.status.inCheck ? game.kingSquare(result.status.inCheck) : null);
     hud.setCheck?.(result.status.state === 'check');
+    if (result.move.capturedId) sound?.play('capture');
+    else sound?.play('move');
+    if (result.status.state === 'check') sound?.play('check');
+    if (result.status.over) sound?.play('game-over');
     if (onStatus) onStatus(result.status, result.move.san);
     else hud.setStatus(`${result.status.turn[0].toUpperCase() + result.status.turn.slice(1)} to move${result.status.state === 'check' ? ' - check' : ''}.`);
     if (result.status.over) onGameOver?.(result.status);
