@@ -16,6 +16,7 @@ export class MoveHints {
     this.root.name = 'move-hints';
     this.transform = new THREE.Object3D();
     this.selectedSquare = null;
+    this.hoverSquare = null;
     this.lastMove = null;
     this.selectionDebug = false;
     this.checkedSquare = null;
@@ -47,6 +48,13 @@ export class MoveHints {
     this.checkPulse.name = 'checked-king-pulse';
     this.checkPulse.visible = false;
 
+    this.hoverRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.017, 0.023, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x6ef3ff, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide })
+    );
+    this.hoverRing.name = 'square-hover-hint';
+    this.hoverRing.visible = false;
+
     this.emptyTargets.name = 'empty-move-hints';
     this.captureTargets.name = 'capture-move-hints';
     this.selectedTile.name = 'selected-square-fill';
@@ -55,7 +63,7 @@ export class MoveHints {
     this.captureTargets.count = 0;
     this.selectedTile.count = 0;
     this.focus.count = 0;
-    this.root.add(this.emptyTargets, this.captureTargets, this.selectedTile, this.focus, this.checkPulse);
+    this.root.add(this.emptyTargets, this.captureTargets, this.selectedTile, this.focus, this.checkPulse, this.hoverRing);
     root.add(this.root);
   }
 
@@ -82,6 +90,19 @@ export class MoveHints {
   setSelected(square) {
     this.selectedSquare = square;
     this.#updateFocus();
+  }
+
+  setHover(square) {
+    if (!square) {
+      this.hoverSquare = null;
+      this.hoverRing.visible = false;
+      return;
+    }
+    if (square === this.hoverSquare) return;
+    this.hoverSquare = square;
+    const hovered = squareToColRow(square);
+    this.hoverRing.position.set((hovered.col - 3.5) * SQUARE, HINT_Y + 0.0005, (hovered.row - 3.5) * SQUARE);
+    this.hoverRing.visible = true;
   }
 
   setSelectionDebug(on) {
@@ -113,6 +134,7 @@ export class MoveHints {
   clear() {
     this.clearTargets();
     this.setSelected(null);
+    this.setHover(null);
     this.setLastMove(null);
     this.setCheckedKing(null);
   }

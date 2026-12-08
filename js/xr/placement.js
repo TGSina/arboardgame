@@ -1,9 +1,11 @@
 // Placement: reticle, ghost board preview, placing/playing phase, anchor tracking.
 import * as THREE from 'three';
 
-export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = () => {} }) {
+export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = () => {}, isQuest = false }) {
   const { scene, camera, hit } = app;
   const tmpV = new THREE.Vector3();
+  const tmpQuat = new THREE.Quaternion();
+  const tmpForward = new THREE.Vector3();
 
   const state = {
     phase: 'placing',          // 'placing' | 'playing'
@@ -92,7 +94,7 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
     // the anchor is requested inside the XR frame callback (required by the spec)
     state.anchor = null;
     state.anchorPoseOk = false;
-    if (typeof h.createAnchor === 'function') {
+    if (h && typeof h.createAnchor === 'function') {
       state.anchorState = 'creating';
       h.createAnchor()
         .then((a) => {
@@ -110,14 +112,37 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
           log('anchor failed: ' + err.message);
         });
     } else {
-      state.anchorState = 'unsupported';
-      log('anchors unsupported');
+      state.anchorState = h ? 'unsupported' : 'fallback';
+      log(h ? 'anchors unsupported' : 'placed using fallback pose');
     }
   }
 
   /** Called on a tap while placing: the board is placed on the next XR frame (needs an active frame). */
   function requestPlace() {
-    if (hit.ok) state.pendingPlace = true;
+    if (hit.ok || isQuest) state.pendingPlace = true;
+  }
+
+  function setFallbackReticle(frame, refSpace) {
+    const pose = frame?.getViewerPose?.(refSpace);
+    if (pose) {
+      const p = pose.transform.position;
+      const o = pose.transform.orientation;
+      tmpV.set(p.x, p.y, p.z);
+      tmpQuat.set(o.x, o.y, o.z, o.w);
+    } else {
+      camera.getWorldPosition(tmpV);
+      camera.getWorldQuaternion(tmpQuat);
+    }
+    tmpForward.set(0, 0, -1).applyQuaternion(tmpQuat);
+    tmpForward.y = 0;
+    if (tmpForward.lengthSq() < 1e-4) tmpForward.set(0, 0, -1);
+    else tmpForward.normalize();
+    reticle.matrix.makeTranslation(
+      tmpV.x + tmpForward.x * 0.68,
+      tmpV.y - 0.42,
+      tmpV.z + tmpForward.z * 0.68
+    );
+    reticle.matrixWorldNeedsUpdate = true;
   }
 
   function toggleAnchor() {
@@ -128,12 +153,16 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
 
   app.onXRFrame((ts, frame, refSpace) => {
     const placing = state.phase === 'placing';
-    if (hit.hasPose) {
+    const hasHit = hit.ok;
+    const questFallback = isQuest && placing && !hasHit;
+    if (hasHit || hit.hasPose) {
       reticle.matrix.copy(hit.matrix);
       reticle.matrixWorldNeedsUpdate = true;
+    } else if (questFallback) {
+      setFallbackReticle(frame, refSpace);
     }
-    reticle.visible = placing && hit.ok;
-    ghost.visible = placing && hit.ok;
+    reticle.visible = placing && (hasHit || questFallback);
+    ghost.visible = placing && (hasHit || questFallback);
     if (ghost.visible) {
       ghost.matrix.copy(reticle.matrix);
       ghost.matrixWorldNeedsUpdate = true;
@@ -144,7 +173,9 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
 
     if (state.pendingPlace) {
       state.pendingPlace = false;
-      if (placing && hit.ok && hit.last) placeBoard(hit.last);
+      if (placing && ((hasHit && hit.last) || questFallback)) {
+        placeBoard(hasHit ? hit.last : null);
+      }
     }
 
     if (state.anchor && state.useAnchor && state.phase === 'playing') {

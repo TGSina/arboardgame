@@ -134,24 +134,42 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     return true;
   }
 
-  function pick(kind, x, y) {
+  function squareFromController(xrController = controller) {
+    if (!xrController) return null;
+    raycaster.setFromXRController(xrController);
+    const surfaceHit = raycaster.intersectObject(surface, false)[0];
+    if (!surfaceHit) return null;
+    boardRoot.worldToLocal(localPoint.copy(surfaceHit.point));
+    const square = localToSquare(localPoint.x, localPoint.z);
+    if (!square) return null;
+    return {
+      square: colRowToSquare(square.col, square.row),
+      point: surfaceHit.point,
+      distance: surfaceHit.distance
+    };
+  }
+
+  function pick(kind, x, y, xrController = controller) {
     if (animator.busy || pendingPromotion || game.status().over) return;
+    let squareName;
     if (kind === 'xr') {
-      raycaster.setFromXRController(controller);
+      const hit = squareFromController(xrController);
+      if (!hit) return;
+      squareName = hit.square;
     } else {
       ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
       const xrCamera = getXRCamera?.();
       const viewCamera = xrCamera?.cameras?.[0] ?? camera;
       raycaster.setFromCamera(ndc, viewCamera);
+
+      const surfaceHit = raycaster.intersectObject(surface, false)[0];
+      if (!surfaceHit) return;
+      boardRoot.worldToLocal(localPoint.copy(surfaceHit.point));
+      const square = localToSquare(localPoint.x, localPoint.z);
+      if (!square) return;
+      squareName = colRowToSquare(square.col, square.row);
     }
 
-    const surfaceHit = raycaster.intersectObject(surface, false)[0];
-    if (!surfaceHit) return;
-    boardRoot.worldToLocal(localPoint.copy(surfaceHit.point));
-    const square = localToSquare(localPoint.x, localPoint.z);
-    if (!square) return;
-
-    const squareName = colRowToSquare(square.col, square.row);
     const piece = pieceAt(squareName);
     if (showSelectionDebug) {
       hud.log?.(`tap ${squareName}${piece ? ` (${piece.color} ${piece.type})` : ' (empty)'}`);
@@ -162,6 +180,7 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
 
   return {
     pick,
+    squareFromController,
     tapPiece,
     tapSquare,
     choosePromotion,

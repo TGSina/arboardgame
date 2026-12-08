@@ -1,4 +1,6 @@
 // App-wide constants and URL flags. URL options are empty in non-browser environments.
+import { detectQuestPlatform } from './xr/platform.js';
+
 const query = new URLSearchParams(globalThis.location?.search ?? '');
 
 function parseNumber(name, fallback, min, max) {
@@ -24,7 +26,9 @@ export const FLAGS = Object.freeze({
   antialias: query.get('aa') !== '0',
   shadowMapSize: parseShadowSize(),
   xrFramebufferScale: parseNumber('xrscale', 1, 0.5, 1),
-  outlines: query.get('outlines') !== '0'
+  outlines: query.get('outlines') !== '0',
+  // Meta Quest headset mode (?quest=1 to force on, ?quest=0 to disable)
+  quest: detectQuestPlatform()
 });
 
 export const SCALE = Object.freeze({ MIN: 0.4, MAX: 3, STEP: 1.15 });

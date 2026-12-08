@@ -8,7 +8,8 @@ export function createXRSession({
   log = () => {},
   antialias = true,
   shadowMapSize = 1024,
-  xrFramebufferScale = 1
+  xrFramebufferScale = 1,
+  isQuest = false
 }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.01, 20);
@@ -36,11 +37,17 @@ export function createXRSession({
     log('webgl context restored');
   });
 
-  document.body.appendChild(ARButton.createButton(renderer, {
-    requiredFeatures: ['hit-test'],
-    optionalFeatures: ['anchors', 'plane-detection', 'dom-overlay'],
-    domOverlay: { root: overlay }
-  }));
+  const sessionInit = isQuest
+    ? {
+        optionalFeatures: ['hit-test', 'anchors', 'plane-detection', 'local-floor']
+      }
+    : {
+        requiredFeatures: ['hit-test'],
+        optionalFeatures: ['anchors', 'plane-detection', 'dom-overlay'],
+        domOverlay: { root: overlay }
+      };
+
+  document.body.appendChild(ARButton.createButton(renderer, sessionInit));
 
   // ---- centre-ray hit test state (refreshed every XR frame) ----
   const hit = {

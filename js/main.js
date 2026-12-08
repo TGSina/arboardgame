@@ -4,6 +4,8 @@ import { DEBUG_LAYER_UPDATE_MS, FLAGS, SCALE, TAP_DEDUPE_MS } from './config.js'
 import { createXRSession } from './xr/session.js';
 import { checkARSupport } from './xr/support.js';
 import { createPlacement } from './xr/placement.js';
+import { createQuestPanel } from './xr/quest-panel.js';
+import { createQuestControllers } from './xr/quest-controllers.js';
 import { setupGestures } from './xr/gestures.js';
 import { BoardManipulation } from './xr/manipulation.js';
 import { BOARD_SIZE } from './view/board.js';
@@ -47,7 +49,8 @@ const app = createXRSession({
   log: hud.log,
   antialias: FLAGS.antialias,
   shadowMapSize: FLAGS.shadowMapSize,
-  xrFramebufferScale: FLAGS.xrFramebufferScale
+  xrFramebufferScale: FLAGS.xrFramebufferScale,
+  isQuest: FLAGS.quest
 });
 checkARSupport().then((support) => {
   if (!el.landing) return;
@@ -102,18 +105,22 @@ function syncGameControls(status = game.status()) {
   el.resign.hidden = !playing || status.over;
   el.newGame.hidden = !playing || !status.over;
 }
+let questPanel = null;
 function updateGameStatus(status, san) {
+  const text = statusText(status, san);
   hud.setTurn(status);
   hud.setCheck(status.state === 'check');
   hints.setCheckedKing(status.inCheck ? game.kingSquare(status.inCheck) : null);
-  hud.setStatus(statusText(status, san));
+  hud.setStatus(text);
+  questPanel?.setStatus(text);
+  questPanel?.setGameOver(status.over);
   syncGameControls(status);
 }
 const boardDebug = createBoardDebug();
 content.boardRoot.add(boardDebug);
 const dbg = createDebug(app.scene);
-const controller = app.renderer.xr.getController(0);
-app.scene.add(controller);
+const controller = FLAGS.quest ? null : app.renderer.xr.getController(0);
+if (controller) app.scene.add(controller);
 let interaction;
 const promotionDialog = createPromotionDialog({
   element: el.promotion,
@@ -125,6 +132,7 @@ const placement = createPlacement({
   boardRoot: content.boardRoot,
   boardSize: BOARD_SIZE,
   log: hud.log,
+  isQuest: FLAGS.quest,
   hooks: {
     onReset() {
       el.reset.hidden = true;
@@ -137,6 +145,9 @@ const placement = createPlacement({
       content.markShadowDirty();
       promotionDialog.close();
       gameDialog?.close();
+      questPanel?.closeModal();
+      questPanel?.setPhase('placing', false);
+      questPanel?.setStatus('Aim at a table (or space in front) and pull Trigger to place.');
       interaction?.cancelPromotion();
       interaction?.clearSelection();
       hints.setCheckedKing(null);
@@ -147,10 +158,12 @@ const placement = createPlacement({
     onPlaced() {
       el.reset.hidden = false;
       el.mode.hidden = false;
+      questPanel?.setPhase('playing', game.status().over);
       updateGameStatus(game.status());
       if (game.status().over) {
         sound.play('game-over');
-        gameDialog.showResult(game.status());
+        if (FLAGS.quest) questPanel.showResult(game.status());
+        else gameDialog.showResult(game.status());
       }
       hud.log('board placed');
     }
@@ -191,10 +204,36 @@ interaction = createInteraction({
   hud,
   sound,
   onStatus: updateGameStatus,
-  onGameOver: (status) => gameDialog.showResult(status),
+  onGameOver: (status) => (FLAGS.quest ? questPanel.showResult(status) : gameDialog.showResult(status)),
   selectionDebug: FLAGS.selectionDebug,
-  onPromotionRequired: (color) => promotionDialog.show(color)
+  onPromotionRequired: (color) => (FLAGS.quest ? questPanel.showPromotion(color) : promotionDialog.show(color))
 });
+let questControllers = null;
+if (FLAGS.quest) {
+  questPanel = createQuestPanel({
+    scene: app.scene,
+    onChoosePromotion: (piece) => interaction?.choosePromotion(piece),
+    onCancelPromotion: () => interaction?.cancelPromotion(),
+    onNewGame: startNewGame,
+    onResign: resignGame,
+    onResetPlacement: () => placement.reset()
+  });
+  questControllers = createQuestControllers({
+    app,
+    content,
+    placement,
+    manipulation,
+    interaction,
+    hints,
+    animator,
+    game,
+    hud,
+    questPanel,
+    onNewGame: startNewGame,
+    onCancelPromotion: () => interaction?.cancelPromotion()
+  });
+  hud.log('quest controller mode');
+}
 
 // ---- state
 let gestures;
@@ -239,7 +278,7 @@ gestures = setupGestures(el.touchpad, {
   },
   onPinchEnd: () => manipulation.endDrag()
 });
-controller.addEventListener('select', () => handleInput('xr'));
+if (controller) controller.addEventListener('select', () => handleInput('xr'));
 
 // ---- buttons
 document.querySelectorAll('#controls button').forEach((b) =>
@@ -316,6 +355,7 @@ function startNewGame() {
   setEditMode(false);
   animator.cancel();
   promotionDialog.close();
+  questPanel?.closeModal();
   interaction.cancelPromotion();
   game.reset();
   content.boardView.syncFrom(game);
@@ -330,11 +370,13 @@ function resignGame() {
   const status = game.status();
   sound.play('game-over');
   updateGameStatus(status);
-  gameDialog.showResult(status);
+  if (FLAGS.quest) questPanel.showResult(status);
+  else gameDialog.showResult(status);
 }
 
 // ---- frame hooks
 app.onXRFrame((ts, frame, refSpace) => {
+  questControllers?.update(ts, frame, refSpace);
   if (debugOn && dbg.ready && ts - lastDebugLayerTs >= DEBUG_LAYER_UPDATE_MS) {
     lastDebugLayerTs = ts;
     dbg.update(frame, refSpace);
@@ -369,6 +411,7 @@ app.onSessionEnd(() => {
   lastDebugLayerTs = 0;
   gestures.reset();
   manipulation.endDrag();
+  questControllers?.reset();
   placement.reset();
   dbg.detach();
   dbg.clear();

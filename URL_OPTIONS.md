@@ -15,6 +15,7 @@ Query options are case-sensitive. Add them after the page name with `?`, and joi
 | `shadow=0\|512\|1024` | Sets directional shadow map resolution (`512` or `1024`) or disables shadows (`0`). Default is `1024` with on-demand updates. |
 | `xrscale=<0.5..1>` | Sets the WebXR framebuffer scale factor (clamped to `0.5`–`1.0`) for performance tuning. Default is `1`. |
 | `outlines=0` | Hides the piece outline meshes to cut piece draw calls and triangles in half. Default is on. |
+| `quest=1\|0` | Forces Meta Quest controller + 3D helper workflow on (`1`) or off (`0`). Auto-detected by default on Quest Browser (`OculusBrowser` / `Quest` user agents); Android phones remain unchanged. |
 
 Examples:
 
