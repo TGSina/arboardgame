@@ -3,3 +3,6 @@ docs_pre/
 .DS_Store
 note.txt
 Archive.zip
+3miz_platform/
+.tmp-mp/
+.tmp-npm-cache/
