@@ -20,6 +20,7 @@ import { createGameDialog } from './ui/game-dialog.js';
 import { createSoundEffects } from './ui/sound-effects.js';
 import { createDebug, createBoardDebug } from './debug/debug.js';
 import { createDebugHud } from './debug/debug-hud.js';
+import { createHandMode } from './input/hand-mode.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -30,7 +31,9 @@ const el = {
   newGame: $('btn-new-game'), debug: $('btn-debug'), anchor: $('btn-anchor'),
   zoomIn: $('btn-zoom-in'), zoomOut: $('btn-zoom-out'), promotion: $('promotion-dialog'),
   gameDialog: $('game-dialog'), gameTitle: $('game-title'), gameMessage: $('game-message'),
-  gamePrimary: $('game-primary'), gameSecondary: $('game-secondary')
+  gamePrimary: $('game-primary'), gameSecondary: $('game-secondary'),
+  handCanvas: $('hand-layer'), handChip: $('hand-chip'), handIcon: $('hand-icon'),
+  handTitle: $('hand-title'), handDetail: $('hand-detail')
 };
 
 // ---- modules
@@ -50,8 +53,22 @@ const app = createXRSession({
   antialias: FLAGS.antialias,
   shadowMapSize: FLAGS.shadowMapSize,
   xrFramebufferScale: FLAGS.xrFramebufferScale,
+  cameraAccess: FLAGS.hands,
   isQuest: FLAGS.quest
 });
+// M8.1: opt-in and completely isolated from chess/game state.
+const handMode = FLAGS.hands
+  ? createHandMode({
+      app,
+      elements: {
+        canvas: el.handCanvas, chip: el.handChip, icon: el.handIcon,
+        title: el.handTitle, detail: el.handDetail
+      },
+      log: hud.log,
+      delegate: FLAGS.handDelegate
+    })
+  : null;
+void handMode;
 checkARSupport().then((support) => {
   if (!el.landing) return;
   el.landing.dataset.state = support.supported ? 'supported' : 'fallback';

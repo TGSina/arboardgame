@@ -21,6 +21,14 @@
   </main>
   <div id="overlay">
     <div id="touchpad"></div>
+    <canvas id="hand-layer" hidden aria-hidden="true"></canvas>
+    <div id="hand-chip" hidden role="status" aria-live="polite">
+      <span id="hand-icon" class="hand-chip-icon" aria-hidden="true">✋</span>
+      <span class="hand-chip-copy">
+        <span id="hand-title" class="hand-chip-title">Hand test</span>
+        <span id="hand-detail" class="hand-chip-detail">Show your hand to the camera</span>
+      </span>
+    </div>
     <div id="top">
       <div id="turn-indicator" hidden aria-live="polite" aria-atomic="true">
         <span class="turn-marker" aria-hidden="true"></span>

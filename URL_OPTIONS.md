@@ -16,6 +16,8 @@ Query options are case-sensitive. Add them after the page name with `?`, and joi
 | `xrscale=<0.5..1>` | Sets the WebXR framebuffer scale factor (clamped to `0.5`–`1.0`) for performance tuning. Default is `1`. |
 | `outlines=0` | Hides the piece outline meshes to cut piece draw calls and triangles in half. Default is on. |
 | `quest=1\|0` | Forces Meta Quest controller + 3D helper workflow on (`1`) or off (`0`). Auto-detected by default on Quest Browser (`OculusBrowser` / `Quest` user agents); Android phones remain unchanged. |
+| `hands=1` | Opts into the experimental M8.1 hand test. The AR session also requests `camera-access`; MediaPipe Hand Landmarker then detects a hand and shows a visible skeleton + gesture chip over the camera view. It does not affect the board, pieces, or chess input. Camera frames stay on the device. Default is off. |
+| `handgpu=1` | Asks MediaPipe for its GPU delegate instead of the default CPU delegate. Try it only if the hand test is too slow; GPU + AR rendering may compete and some devices fail to initialize it (the app falls back to CPU). |
 
 Examples:
 
@@ -26,6 +28,8 @@ index.html?debug=1&fen=7k%2F5Q2%2F6K1%2F8%2F8%2F8%2F8%2F8%20b%20-%20-%200%201
 index.html?debug=1&xrlayers=1
 index.html?models=procedural
 index.html?aa=0&shadow=512&xrscale=0.8
+index.html?hands=1
+index.html?hands=1&handgpu=1
 ```
 
 The FEN example loads a stalemate position. For a different test position, replace its value with URL-encoded FEN.
@@ -47,3 +51,8 @@ ar-test.html?overlay=1&aa=1
 ## Interface controls
 
 Board mode is not a query option. Once the board is placed, use **Edit** to enable one-finger translation and two-finger translation, scale, and rotation; use **Play** to return to chess taps and pinch-to-scale. **Reset transform** restores the board's placement-relative position, facing, and scale without changing the AR anchor.
+
+## Hand test (`?hands=1`)
+
+When the hand test is enabled, a small chip at the bottom of the AR view shows its state and a cyan skeleton is drawn over the detected hand. It deliberately has no connection to chess selection or movement. If the browser does not grant `camera-access`, the chip says so and the normal game continues unchanged. The optional `handgpu=1` flag changes only the MediaPipe delegate.
+

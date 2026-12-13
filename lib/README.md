@@ -4,3 +4,5 @@
 | --- | --- | --- | --- |
 | three.js | 0.186.1 (build, ARButton, GLTFLoader, BufferGeometryUtils, SkeletonUtils) | <https://github.com/mrdoob/three.js> | MIT (lib/three/LICENSE) |
 | chess.js | 1.4.0 | <https://github.com/jhlywa/chess.js> | BSD-2-Clause (lib/chess.js/LICENSE) |
+| @mediapipe/tasks-vision | 1.2.3 (ESM bundle + vision wasm) | <https://github.com/google-ai-edge/mediapipe> | Apache-2.0 (lib/mediapipe/LICENSE) |
+| hand_landmarker.task | float16/1 (MediaPipe Hand Landmarker) | <https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task> | Apache-2.0 (lib/mediapipe/LICENSE) |

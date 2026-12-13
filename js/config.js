@@ -28,7 +28,11 @@ export const FLAGS = Object.freeze({
   xrFramebufferScale: parseNumber('xrscale', 1, 0.5, 1),
   outlines: query.get('outlines') !== '0',
   // Meta Quest headset mode (?quest=1 to force on, ?quest=0 to disable)
-  quest: detectQuestPlatform()
+  quest: detectQuestPlatform(),
+  // ?hands=1 opts into the experimental M8.1 hand test (adds camera-access to the AR session)
+  hands: query.get('hands') === '1',
+  // ?handgpu=1 asks MediaPipe for its GPU delegate; CPU is the safer default
+  handDelegate: query.get('handgpu') === '1' ? 'GPU' : 'CPU'
 });
 
 export const SCALE = Object.freeze({ MIN: 0.4, MAX: 3, STEP: 1.15 });
@@ -36,3 +40,7 @@ export const SCALE = Object.freeze({ MIN: 0.4, MAX: 3, STEP: 1.15 });
 // XR "select" and the DOM tap can both fire for one touch: accept only one within this window
 export const TAP_DEDUPE_MS = 350;
 export const DEBUG_LAYER_UPDATE_MS = 150;
+
+// M8.1 hand test: capture/inference cadence and the long edge of the ML input.
+export const HAND_DETECT_INTERVAL_MS = 120;
+export const HAND_CAPTURE_MAX_EDGE = 256;

@@ -9,6 +9,7 @@ export function createXRSession({
   antialias = true,
   shadowMapSize = 1024,
   xrFramebufferScale = 1,
+  cameraAccess = false,
   isQuest = false
 }) {
   const scene = new THREE.Scene();
@@ -43,7 +44,14 @@ export function createXRSession({
       }
     : {
         requiredFeatures: ['hit-test'],
-        optionalFeatures: ['anchors', 'plane-detection', 'dom-overlay'],
+        optionalFeatures: [
+          'anchors',
+          'plane-detection',
+          'dom-overlay',
+          // Only requested for the opt-in M8.1 hand test: camera-access is a privacy-
+          // sensitive feature and its texture is processed entirely on-device.
+          ...(cameraAccess ? ['camera-access'] : [])
+        ],
         domOverlay: { root: overlay }
       };
 
