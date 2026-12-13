@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { colRowToSquare } from '../core/squares.js';
 import { localToSquare } from './board.js';
+import { L, statusSentence } from '../ui/i18n.js';
 
 export function createInteraction({ camera, getXRCamera, controller, content, game, hints, animator, hud, sound = null, onPromotionRequired, onStatus, onGameOver, selectionDebug = false }) {
   const { boardRoot, surface, boardView } = content;
@@ -48,7 +49,7 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     if (!selectedSquare || animator.busy || pendingPromotion || game.status().over) return null;
     const candidates = game.legalMovesFrom(selectedSquare).filter((move) => move.to === to);
     if (candidates.length === 0) {
-      hud.flashStatus('Illegal move');
+      hud.flashStatus(L('حرکت غیرمجاز', 'Illegal move'));
       return { ok: false, reason: 'illegal' };
     }
 
@@ -61,7 +62,11 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     const before = snapshotPieces();
     const result = game.tryMove(selectedSquare, to, promotion);
     if (!result.ok) {
-      hud.flashStatus(result.reason === 'promotion-required' ? 'Choose a promotion piece' : 'Illegal move');
+      hud.flashStatus(
+        result.reason === 'promotion-required'
+          ? L('مهره ترفیع را انتخاب کنید', 'Choose a promotion piece')
+          : L('حرکت غیرمجاز', 'Illegal move')
+      );
       return result;
     }
 
@@ -76,7 +81,7 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     if (result.status.state === 'check') sound?.play('check');
     if (result.status.over) sound?.play('game-over');
     if (onStatus) onStatus(result.status, result.move.san);
-    else hud.setStatus(`${result.status.turn[0].toUpperCase() + result.status.turn.slice(1)} to move${result.status.state === 'check' ? ' - check' : ''}.`);
+    else hud.setStatus(statusSentence(result.status, result.move.san));
     if (result.status.over) onGameOver?.(result.status);
     return result;
   }

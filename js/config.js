@@ -35,6 +35,8 @@ export const FLAGS = Object.freeze({
   outlines: query.get('outlines') !== '0',
   // Visual board & HUD theme (?theme=walnut|aubergine|classic)
   theme: parseTheme(),
+  // Optional locale override (?locale=fa|en)
+  locale: query.get('locale') === 'fa' || query.get('locale') === 'en' ? query.get('locale') : null,
   // Meta Quest headset mode (?quest=1 to force on, ?quest=0 to disable)
   quest: detectQuestPlatform(),
   // ?hands=1 opts into the experimental M8.1 hand test (adds camera-access to the AR session)

@@ -2,6 +2,7 @@
 // Other modules subscribe with onXRFrame / onTick / onAfterRender instead of owning a render loop.
 import * as THREE from 'three';
 import { ARButton } from '../../lib/three/addons/webxr/ARButton.js';
+import { arButtonLabel } from '../ui/i18n.js';
 
 export function createXRSession({
   overlay,
@@ -55,7 +56,20 @@ export function createXRSession({
         domOverlay: { root: overlay }
       };
 
-  document.body.appendChild(ARButton.createButton(renderer, sessionInit));
+  const arButton = ARButton.createButton(renderer, sessionInit);
+  const syncARButtonLabel = () => {
+    const current = arButton.textContent ?? '';
+    if (!arButton.dataset.rawLabel || ['START AR', 'STOP AR', 'AR NOT SUPPORTED', 'AR NOT ALLOWED'].includes(current.trim().toUpperCase())) {
+      arButton.dataset.rawLabel = current.trim().toUpperCase();
+    }
+    const next = arButtonLabel(arButton.dataset.rawLabel || current);
+    if (next && arButton.textContent !== next) arButton.textContent = next;
+  };
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(syncARButtonLabel).observe(arButton, { childList: true, characterData: true, subtree: true });
+  }
+  syncARButtonLabel();
+  document.body.appendChild(arButton);
 
   // ---- centre-ray hit test state (refreshed every XR frame) ----
   const hit = {
@@ -185,7 +199,7 @@ export function createXRSession({
   });
 
   return {
-    scene, camera, renderer, hit, perf,
+    scene, camera, renderer, hit, perf, arButton, syncARButtonLabel,
     get session() { return renderer.xr.getSession(); },
     requestShadowUpdate() {
       if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;

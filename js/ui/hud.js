@@ -1,9 +1,14 @@
 // DOM overlay controller: status line, debug text panel, log lines, debug-button state.
+import { L, turnBadgeText } from './i18n.js';
+
 export function createHud({ statusEl, turnEl, turnLabelEl, hudEl, btnDebug, btnAnchor }) {
   const logLines = [];
   const t0 = performance.now();
   let baseStatus = '';
   let statusTimer = null;
+  let lastTurnStatus = null;
+  let debugState = false;
+  let anchorState = true;
 
   function setStatus(text) {
     baseStatus = text;
@@ -15,6 +20,7 @@ export function createHud({ statusEl, turnEl, turnLabelEl, hudEl, btnDebug, btnA
   }
 
   function setTurn(status) {
+    lastTurnStatus = status;
     if (!status) {
       turnEl.hidden = true;
       return;
@@ -23,13 +29,7 @@ export function createHud({ statusEl, turnEl, turnLabelEl, hudEl, btnDebug, btnA
     turnEl.hidden = false;
     turnEl.dataset.turn = status.over && status.winner ? status.winner : status.turn;
     turnEl.dataset.state = status.state;
-    if (status.state === 'checkmate' || status.state === 'resigned') {
-      turnLabelEl.textContent = `${status.winner} wins`;
-    } else if (status.over) {
-      turnLabelEl.textContent = 'Draw';
-    } else {
-      turnLabelEl.textContent = `${status.turn} to move`;
-    }
+    turnLabelEl.textContent = turnBadgeText(status);
   }
 
   /** Shows text briefly, then restores the base status. */
@@ -45,18 +45,37 @@ export function createHud({ statusEl, turnEl, turnLabelEl, hudEl, btnDebug, btnA
   }
 
   function setDebugUi(on) {
-    btnDebug.textContent = 'Debug: ' + (on ? 'ON' : 'OFF');
+    debugState = Boolean(on);
+    btnDebug.textContent = debugState ? L('اشکال‌زدایی: روشن', 'Debug: ON') : L('اشکال‌زدایی: خاموش', 'Debug: OFF');
     hudEl.hidden = !on;
     btnAnchor.hidden = !on;
   }
 
   function setAnchorButton(on) {
-    btnAnchor.textContent = 'Anchor: ' + (on ? 'ON' : 'OFF');
+    anchorState = Boolean(on);
+    btnAnchor.textContent = anchorState ? L('تکیه‌گاه: روشن', 'Anchor: ON') : L('تکیه‌گاه: خاموش', 'Anchor: OFF');
+  }
+
+  function refreshLocale() {
+    setTurn(lastTurnStatus);
+    setDebugUi(debugState);
+    setAnchorButton(anchorState);
   }
 
   function render(text) {
     hudEl.textContent = text;
   }
 
-  return { setStatus, setCheck, setTurn, flashStatus, log, setDebugUi, setAnchorButton, render, getLog: () => logLines };
+  return {
+    setStatus,
+    setCheck,
+    setTurn,
+    flashStatus,
+    log,
+    setDebugUi,
+    setAnchorButton,
+    refreshLocale,
+    render,
+    getLog: () => logLines
+  };
 }

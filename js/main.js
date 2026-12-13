@@ -22,11 +22,14 @@ import { createDebug, createBoardDebug } from './debug/debug.js';
 import { createDebugHud } from './debug/debug-hud.js';
 import { createHandMode } from './input/hand-mode.js';
 import { applyTheme } from './theme/themes.js';
+import { getLocale, L, num, onLocaleChange, setLocale, statusSentence } from './ui/i18n.js';
 
 const $ = (id) => document.getElementById(id);
 applyTheme(FLAGS.theme);
+setLocale(FLAGS.locale ?? getLocale(), { persist: Boolean(FLAGS.locale) });
 const el = {
-  landing: $('landing'), landingTitle: $('landing-title'), landingMessage: $('landing-message'),
+  landing: $('landing'), landingHeading: $('landing-heading'), landingLang: $('btn-landing-lang'),
+  landingTitle: $('landing-title'), landingMessage: $('landing-message'), landingHint: $('landing-hint'),
   overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'),
   turn: $('turn-indicator'), turnLabel: $('turn-label'), hud: $('hud'),
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
@@ -71,13 +74,16 @@ const handMode = FLAGS.hands
     })
   : null;
 void handMode;
-checkARSupport().then((support) => {
-  if (!el.landing) return;
-  el.landing.dataset.state = support.supported ? 'supported' : 'fallback';
-  el.landingTitle.textContent = support.title;
-  el.landingMessage.textContent = support.message;
-  if (!support.supported) hud.log(`ar fallback (${support.code})`);
-});
+function refreshSupportBanner() {
+  checkARSupport().then((support) => {
+    if (!el.landing) return;
+    el.landing.dataset.state = support.supported ? 'supported' : 'fallback';
+    el.landingTitle.textContent = support.title;
+    el.landingMessage.textContent = support.message;
+    if (!support.supported) hud.log(`ar fallback (${support.code})`);
+  });
+}
+refreshSupportBanner();
 const requestedFen = FLAGS.debug || FLAGS.selectionDebug ? new URLSearchParams(location.search).get('fen') : null;
 let game;
 try {
@@ -90,7 +96,8 @@ const content = createBoardScene({
   game,
   shadowMapSize: FLAGS.shadowMapSize,
   outlines: FLAGS.outlines,
-  theme: FLAGS.theme
+  theme: FLAGS.theme,
+  locale: getLocale()
 });
 const hints = new MoveHints({ root: content.boardRoot });
 hints.setTheme(content.theme.scene);
@@ -107,19 +114,8 @@ if (!FLAGS.modelsProcedural) {
       hud.log(`model load failed; using procedural set: ${error.message}`);
     });
 }
-const DRAW_LABELS = {
-  'insufficient-material': 'insufficient material',
-  'threefold-repetition': 'threefold repetition',
-  'fifty-move-rule': 'the fifty-move rule'
-};
-const sideName = (side) => side[0].toUpperCase() + side.slice(1);
 function statusText(status, san) {
-  if (status.state === 'checkmate') return `Checkmate: ${sideName(status.winner)} wins.`;
-  if (status.state === 'stalemate') return 'Stalemate: draw.';
-  if (status.state === 'resigned') return `${sideName(status.loser)} resigned. ${sideName(status.winner)} wins.`;
-  if (status.state === 'draw') return `Draw: ${DRAW_LABELS[status.reason] ?? 'draw'}.`;
-  const move = san ? ` · ${san}` : '';
-  return `${sideName(status.turn)} to move${status.state === 'check' ? ' - check' : ''}${move}.`;
+  return statusSentence(status, san);
 }
 function syncGameControls(status = game.status()) {
   const playing = placement?.state.phase === 'playing';
@@ -168,13 +164,19 @@ const placement = createPlacement({
       gameDialog?.close();
       questPanel?.closeModal();
       questPanel?.setPhase('placing', false);
-      questPanel?.setStatus('Aim at a table (or space in front) and pull Trigger to place.');
+      questPanel?.setStatus(L(
+        'به سمت میز نشانه بگیرید و ماشه را برای گذاشتن صفحه بکشید.',
+        'Aim at a table (or space in front) and pull Trigger to place.'
+      ));
       interaction?.cancelPromotion();
       interaction?.clearSelection();
       hints.setCheckedKing(null);
       hud.setCheck(false);
       hud.setTurn(null);
-      hud.setStatus('Scan a flat surface (move the phone slowly). Tap when the cyan grid sits where you want the board. Pinch to resize.');
+      hud.setStatus(L(
+        'گوشی را به‌آرامی روی سطح صاف حرکت دهید. وقتی شبکه ظاهر شد برای گذاشتن صفحه ضربه بزنید. با دو انگشت اندازه را تغییر دهید.',
+        'Scan a flat surface (move the phone slowly). Tap when the grid sits where you want the board. Pinch to resize.'
+      ));
     },
     onPlaced() {
       el.reset.hidden = false;
@@ -306,17 +308,24 @@ if (controller) controller.addEventListener('select', () => handleInput('xr'));
 document.querySelectorAll('#controls button').forEach((b) =>
   b.addEventListener('beforexrselect', (e) => e.preventDefault()));
 
-const zoom = (factor) => hud.flashStatus(`Board scale ×${content.setBoardScale(content.boardRoot.scale.x * factor).toFixed(2)}`);
+const zoom = (factor) => hud.flashStatus(
+  L(
+    `مقیاس صفحه ×${num(content.setBoardScale(content.boardRoot.scale.x * factor).toFixed(2))}`,
+    `Board scale ×${content.setBoardScale(content.boardRoot.scale.x * factor).toFixed(2)}`
+  )
+);
 el.zoomIn.addEventListener('click', () => zoom(SCALE.STEP));
 el.zoomOut.addEventListener('click', () => zoom(1 / SCALE.STEP));
 el.reset.addEventListener('click', () => placement.reset());
 el.mode.addEventListener('click', () => {
   setEditMode(!editMode);
-  hud.flashStatus(editMode ? 'Edit: drag to move; pinch to move, rotate and resize' : 'Play mode');
+  hud.flashStatus(editMode
+    ? L('حالت ویرایش: با یک انگشت بکشید یا با دو انگشت بچرخانید و اندازه دهید', 'Edit: drag to move; pinch to move, rotate and resize')
+    : L('حالت بازی', 'Play mode'));
 });
 el.resetTransform.addEventListener('click', () => {
   manipulation.resetTransform();
-  hud.flashStatus('Board transform reset');
+  hud.flashStatus(L('چیدمان صفحه بازنشانی شد', 'Board transform reset'));
 });
 el.resign.addEventListener('click', () => {
   if (placement.state.phase === 'playing' && !game.status().over) gameDialog.showResign();
@@ -368,10 +377,58 @@ function setEditMode(on) {
   editMode = Boolean(on && placement.state.phase === 'playing');
   manipulation.endDrag();
   interaction?.clearSelection();
-  el.mode.textContent = editMode ? 'Play' : 'Edit';
+  el.mode.textContent = editMode ? L('بازی', 'Play') : L('ویرایش', 'Edit');
   el.mode.setAttribute('aria-pressed', String(editMode));
   el.resetTransform.hidden = !editMode;
 }
+
+function syncStaticLocale() {
+  document.title = L('شطرنج واقعیت افزوده', 'AR Chess');
+  if (el.landingHeading) el.landingHeading.textContent = L('شطرنج واقعیت افزوده', 'AR Chess');
+  if (el.landingLang) el.landingLang.textContent = L('EN', 'فارسی');
+  if (el.landingHint) {
+    el.landingHint.textContent = L(
+      'شطرنج دونفره روی هر میز یا سطح صاف. پس از گذاشتن صفحه، با دکمه ویرایش می‌توانید صفحه را بکشید، بچرخانید و اندازه آن را تغییر دهید.',
+      'Play two-player local chess on any flat surface. After placement, use Edit mode to drag with one finger or use two fingers to move, twist, and resize.'
+    );
+  }
+  el.resetTransform.textContent = L('بازنشانی صفحه', 'Reset transform');
+  el.resign.textContent = L('تسلیم', 'Resign');
+  el.newGame.textContent = L('بازی جدید', 'New game');
+  el.reset.textContent = L('جای‌گذاری مجدد', 'Re-place');
+  el.zoomOut.setAttribute('aria-label', L('کوچک کردن صفحه', 'Decrease board size'));
+  el.zoomIn.setAttribute('aria-label', L('بزرگ کردن صفحه', 'Increase board size'));
+  el.mode.textContent = editMode ? L('بازی', 'Play') : L('ویرایش', 'Edit');
+  if (el.handTitle && el.handChip?.dataset.state !== 'detected') {
+    el.handTitle.textContent = L('تشخیص دست', 'Hand test');
+    el.handDetail.textContent = L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera');
+  }
+  app.syncARButtonLabel?.();
+}
+
+el.landingLang?.addEventListener('click', () => {
+  setLocale(getLocale() === 'fa' ? 'en' : 'fa');
+});
+
+onLocaleChange((nextLocale) => {
+  syncStaticLocale();
+  refreshSupportBanner();
+  content.setLocale(nextLocale);
+  hud.refreshLocale();
+  promotionDialog.refreshLocale();
+  gameDialog.refreshLocale();
+  questPanel?.refreshLocale();
+  if (placement.state.phase === 'playing') {
+    updateGameStatus(game.status());
+  } else {
+    hud.setStatus(L(
+      'گوشی را به‌آرامی روی سطح صاف حرکت دهید. وقتی شبکه ظاهر شد برای گذاشتن صفحه ضربه بزنید. با دو انگشت اندازه را تغییر دهید.',
+      'Scan a flat surface (move the phone slowly). Tap when the grid sits where you want the board. Pinch to resize.'
+    ));
+  }
+});
+
+syncStaticLocale();
 
 function startNewGame() {
   setEditMode(false);

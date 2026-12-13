@@ -1,47 +1,41 @@
-const SIDE = { white: 'White', black: 'Black' };
-const DRAW_REASON = {
-  'insufficient-material': 'Draw by insufficient material.',
-  'threefold-repetition': 'Draw by threefold repetition.',
-  'fifty-move-rule': 'Draw by the fifty-move rule.'
-};
+import { L, resultDialogCopy } from './i18n.js';
 
 export function createGameDialog({ element, title, message, primary, secondary, onNewGame, onResign }) {
   let mode = null;
+  let lastStatus = null;
 
   function close() {
     mode = null;
+    lastStatus = null;
     element.hidden = true;
   }
 
   function showResult(status) {
     mode = 'result';
-    if (status.state === 'checkmate') {
-      title.textContent = 'Checkmate';
-      message.textContent = `${SIDE[status.winner]} wins. ${SIDE[status.loser]} is checkmated.`;
-    } else if (status.state === 'stalemate') {
-      title.textContent = 'Stalemate';
-      message.textContent = 'The game is a draw.';
-    } else if (status.state === 'resigned') {
-      title.textContent = 'Resignation';
-      message.textContent = `${SIDE[status.loser]} resigned. ${SIDE[status.winner]} wins.`;
-    } else {
-      title.textContent = 'Draw';
-      message.textContent = DRAW_REASON[status.reason] ?? 'The game is a draw.';
-    }
-    primary.textContent = 'New game';
-    secondary.textContent = 'Dismiss';
+    lastStatus = status;
+    const copy = resultDialogCopy(status);
+    title.textContent = copy.title;
+    message.textContent = copy.message;
+    primary.textContent = L('بازی جدید', 'New game');
+    secondary.textContent = L('بستن', 'Dismiss');
     element.hidden = false;
     primary.focus();
   }
 
   function showResign() {
     mode = 'resign';
-    title.textContent = 'Resign game?';
-    message.textContent = 'The other side will win this game.';
-    primary.textContent = 'Resign';
-    secondary.textContent = 'Keep playing';
+    lastStatus = null;
+    title.textContent = L('تسلیم شوید؟', 'Resign game?');
+    message.textContent = L('با تسلیم شدن، حریف برنده این دست خواهد شد.', 'The other side will win this game.');
+    primary.textContent = L('تسلیم می‌شوم', 'Resign');
+    secondary.textContent = L('ادامه بازی', 'Keep playing');
     element.hidden = false;
     secondary.focus();
+  }
+
+  function refreshLocale() {
+    if (mode === 'result' && lastStatus) showResult(lastStatus);
+    else if (mode === 'resign') showResign();
   }
 
   primary.addEventListener('click', () => {
@@ -56,5 +50,5 @@ export function createGameDialog({ element, title, message, primary, secondary, 
     if (event.key === 'Escape') close();
   });
 
-  return { showResult, showResign, close, get open() { return mode !== null; } };
+  return { showResult, showResign, refreshLocale, close, get open() { return mode !== null; } };
 }

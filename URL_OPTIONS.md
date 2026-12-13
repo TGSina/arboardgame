@@ -12,6 +12,7 @@ Query options are case-sensitive. Add them after the page name with `?`, and joi
 | `xrlayers=1` | A/B test for the WebXR projection-layers path. It disables the Android Chrome compatibility workaround that otherwise removes projection-layer APIs when available. Use the default (omit this option) for the workaround path. |
 | `models=procedural` | Keeps the procedural chess pieces and board instead of loading `assets/models/chess-set.glb`. Omit it to use the local GLB, with automatic procedural fallback if loading fails. |
 | `theme=walnut\|aubergine\|classic` | Selects the initial board, piece, and HUD theme (`walnut` default, `aubergine` dark-violet & gold, or `classic` green & cream). |
+| `locale=fa\|en` | Selects the interface language and direction (`fa` Persian RTL with Persian numerals, or `en` English LTR). Overrides the saved toggle preference. |
 | `aa=0` | Disables WebGL antialiasing on the main app renderer for performance testing. Default is on. |
 | `shadow=0\|512\|1024` | Sets directional shadow map resolution (`512` or `1024`) or disables shadows (`0`). Default is `1024` with on-demand updates. |
 | `xrscale=<0.5..1>` | Sets the WebXR framebuffer scale factor (clamped to `0.5`–`1.0`) for performance tuning. Default is `1`. |

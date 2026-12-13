@@ -2,22 +2,24 @@
 // skeleton drawn in screen space over the AR camera view. It never touches the
 // board, the pieces, or the chess interaction layer.
 import { HAND_CONNECTIONS, FINGER_TIPS } from '../input/hand-gesture.js';
+import { gestureLabel, L, num } from './i18n.js';
 
-const READY_TITLE = 'Hand test';
-const READY_DETAIL = 'Show your hand to the camera';
-const LOST_TITLE = 'Hand test';
-const LOST_DETAIL = 'Hand lost - show it again';
-
-const COLOR_LINE = '#7be8ff';
-const COLOR_DOT = '#ff5fd2';
-const COLOR_OUTLINE = 'rgba(3, 12, 18, 0.9)';
+const COLOR_LINE = '#ffc23d';
+const COLOR_DOT = '#8f6ef5';
+const COLOR_OUTLINE = 'rgba(18, 12, 26, 0.9)';
 
 export function formatHandDetail(hand) {
   if (!hand) return '';
   const count = Number.isFinite(hand.fingersUp) ? hand.fingersUp : 0;
-  const fingers = `${count} finger${count === 1 ? '' : 's'}`;
-  const side = hand.handedness ? `${hand.handedness.toLowerCase()} hand` : '';
-  return [hand.label, fingers, side].filter(Boolean).join(' · ');
+  const fingers = L(
+    `${num(count)} انگشت`,
+    `${count} finger${count === 1 ? '' : 's'}`
+  );
+  const rawSide = hand.handedness ? hand.handedness.toLowerCase() : '';
+  const side = rawSide
+    ? L(rawSide === 'left' ? 'دست چپ' : 'دست راست', `${rawSide} hand`)
+    : '';
+  return [gestureLabel(hand.label), fingers, side].filter(Boolean).join(' · ');
 }
 
 /**
@@ -103,7 +105,7 @@ export function createHandIndicator({
     lastSeen = performance.now();
     lostReported = false;
     if (!hasCurrent) copyTarget();
-    setStatus('detected', 'Hand detected', formatHandDetail(hand));
+    setStatus('detected', L('دست شناسایی شد', 'Hand detected'), formatHandDetail(hand));
   }
 
   function clearHand() {
@@ -189,7 +191,7 @@ export function createHandIndicator({
       clearCanvas();
       if (!lostReported) {
         lostReported = true;
-        setStatus('ready', LOST_TITLE, LOST_DETAIL);
+        setStatus('ready', L('تشخیص دست', 'Hand test'), L('دست گم شد — دوباره نشان دهید', 'Hand lost - show it again'));
       }
     }
 
@@ -211,7 +213,9 @@ export function createHandIndicator({
     hasCurrent = false;
     lostReported = false;
     clearCanvas();
-    if (lastStatus === 'detected') setStatus('ready', READY_TITLE, READY_DETAIL);
+    if (lastStatus === 'detected') {
+      setStatus('ready', L('تشخیص دست', 'Hand test'), L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera'));
+    }
   }
 
   function reset() {
@@ -236,9 +240,9 @@ export function createHandIndicator({
     setHand,
     clearHand,
     setStatus,
-    setReady: () => setStatus('ready', READY_TITLE, READY_DETAIL),
-    setUnavailable: (message) => setStatus('unavailable', 'Hand test unavailable', message),
-    setError: (message) => setStatus('error', 'Hand test failed', message),
+    setReady: () => setStatus('ready', L('تشخیص دست', 'Hand test'), L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera')),
+    setUnavailable: (message) => setStatus('unavailable', L('تشخیص دست در دسترس نیست', 'Hand test unavailable'), message),
+    setError: (message) => setStatus('error', L('خطا در تشخیص دست', 'Hand test failed'), message),
     get visible() { return visible; }
   };
 }
