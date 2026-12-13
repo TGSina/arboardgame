@@ -19,6 +19,7 @@
       </div>
       <p id="landing-title" class="landing-subtitle">Checking WebXR AR support…</p>
       <p id="landing-message">Preparing camera and surface-tracking availability check.</p>
+      <div id="landing-themes" class="landing-themes" role="group" aria-label="Theme"></div>
       <p id="landing-hint" class="landing-hint">Play two-player local chess on any flat surface. After placement, use Edit mode to drag with one finger or use two fingers to move, twist, and resize.</p>
     </div>
   </main>
@@ -48,8 +49,15 @@
         <button id="btn-new-game" type="button" hidden>New game</button>
       </div>
       <div id="debug-controls" class="control-group">
-        <button id="btn-debug">Debug: ON</button>
-        <button id="btn-anchor">Anchor: ON</button>
+        <div id="tool-bar" class="tool-bar">
+          <button id="btn-rules" class="icon-btn" type="button" aria-label="Rules & AR guide"></button>
+          <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle sound"></button>
+          <button id="btn-settings" class="icon-btn" type="button" aria-label="Settings"></button>
+        </div>
+        <div class="debug-pills">
+          <button id="btn-debug" hidden>Debug: ON</button>
+          <button id="btn-anchor" hidden>Anchor: ON</button>
+        </div>
       </div>
       <div id="board-controls" class="control-group">
         <button id="btn-zoom-out" aria-label="Decrease board size">−</button>
@@ -75,6 +83,15 @@
         <div class="game-actions">
           <button id="game-primary" type="button"></button>
           <button id="game-secondary" type="button"></button>
+        </div>
+      </div>
+    </div>
+    <div id="info-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-card">
+        <h2 id="sheet-title"></h2>
+        <div id="sheet-body" class="sheet-body"></div>
+        <div class="sheet-actions sticky">
+          <button id="sheet-close" type="button" class="sheet-primary"></button>
         </div>
       </div>
     </div>

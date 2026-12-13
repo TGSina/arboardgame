@@ -30,6 +30,20 @@ export function createSoundEffects({ onError = () => {}, getAudioContext = () =>
 } } = {}) {
   let context = null;
   let unavailableReported = false;
+  let muted = false;
+  let ducked = false;
+
+  function setMuted(next) {
+    muted = Boolean(next);
+  }
+
+  function isMuted() {
+    return muted;
+  }
+
+  function setDuck(next) {
+    ducked = Boolean(next);
+  }
 
   function reportUnavailable(message) {
     if (unavailableReported) return;
@@ -52,6 +66,7 @@ export function createSoundEffects({ onError = () => {}, getAudioContext = () =>
   function play(name) {
     const cue = CUES[name];
     if (!cue) throw new Error(`Unknown sound effect: ${name}`);
+    if (muted) return false;
 
     const audio = getContext();
     if (!audio) return false;
@@ -59,6 +74,7 @@ export function createSoundEffects({ onError = () => {}, getAudioContext = () =>
       audio.resume().catch((error) => onError(`Audio could not start: ${error.message}`));
     }
 
+    const gainScale = ducked ? 0.35 : 1;
     const startAt = audio.currentTime + 0.012;
     for (const note of cue) {
       const oscillator = audio.createOscillator();
@@ -69,7 +85,7 @@ export function createSoundEffects({ onError = () => {}, getAudioContext = () =>
       oscillator.frequency.setValueAtTime(note.frequency, noteStart);
       if (note.endFrequency) oscillator.frequency.linearRampToValueAtTime(note.endFrequency, noteEnd);
       envelope.gain.setValueAtTime(0.0001, noteStart);
-      envelope.gain.linearRampToValueAtTime(note.volume, noteStart + 0.018);
+      envelope.gain.linearRampToValueAtTime(note.volume * gainScale, noteStart + 0.018);
       envelope.gain.exponentialRampToValueAtTime(0.0001, noteEnd);
       oscillator.connect(envelope);
       envelope.connect(audio.destination);
@@ -79,5 +95,5 @@ export function createSoundEffects({ onError = () => {}, getAudioContext = () =>
     return true;
   }
 
-  return { play };
+  return { play, setMuted, isMuted, setDuck };
 }

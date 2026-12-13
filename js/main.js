@@ -21,22 +21,34 @@ import { createSoundEffects } from './ui/sound-effects.js';
 import { createDebug, createBoardDebug } from './debug/debug.js';
 import { createDebugHud } from './debug/debug-hud.js';
 import { createHandMode } from './input/hand-mode.js';
-import { applyTheme } from './theme/themes.js';
+import { applyTheme, THEME_IDS, THEMES } from './theme/themes.js';
 import { getLocale, L, num, onLocaleChange, setLocale, statusSentence } from './ui/i18n.js';
+import { ICON } from './ui/icons.js';
+import { createSettingsStore } from './ui/settings.js';
+import { createSheetController } from './ui/sheets.js';
 
 const $ = (id) => document.getElementById(id);
-applyTheme(FLAGS.theme);
+const settings = createSettingsStore({
+  initial: {
+    ...(FLAGS.hasThemeFlag ? { theme: FLAGS.theme } : {}),
+    ...(FLAGS.hasOutlinesFlag ? { outlines: FLAGS.outlines } : {})
+  }
+});
+applyTheme(settings.get('theme'));
 setLocale(FLAGS.locale ?? getLocale(), { persist: Boolean(FLAGS.locale) });
+document.body?.classList?.toggle('reduced', settings.get('reducedMotion'));
 const el = {
   landing: $('landing'), landingHeading: $('landing-heading'), landingLang: $('btn-landing-lang'),
-  landingTitle: $('landing-title'), landingMessage: $('landing-message'), landingHint: $('landing-hint'),
+  landingTitle: $('landing-title'), landingMessage: $('landing-message'), landingThemes: $('landing-themes'), landingHint: $('landing-hint'),
   overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'),
   turn: $('turn-indicator'), turnLabel: $('turn-label'), hud: $('hud'),
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
   newGame: $('btn-new-game'), debug: $('btn-debug'), anchor: $('btn-anchor'),
+  btnRules: $('btn-rules'), btnSound: $('btn-sound'), btnSettings: $('btn-settings'),
   zoomIn: $('btn-zoom-in'), zoomOut: $('btn-zoom-out'), promotion: $('promotion-dialog'),
   gameDialog: $('game-dialog'), gameTitle: $('game-title'), gameMessage: $('game-message'),
   gamePrimary: $('game-primary'), gameSecondary: $('game-secondary'),
+  infoSheet: $('info-sheet'), sheetTitle: $('sheet-title'), sheetBody: $('sheet-body'), sheetClose: $('sheet-close'),
   handCanvas: $('hand-layer'), handChip: $('hand-chip'), handIcon: $('hand-icon'),
   handTitle: $('hand-title'), handDetail: $('hand-detail')
 };
@@ -52,6 +64,7 @@ const sound = createSoundEffects({
     hud.flashStatus(message);
   }
 });
+sound.setMuted(!settings.get('sound'));
 const app = createXRSession({
   overlay: el.overlay,
   log: hud.log,
@@ -95,8 +108,8 @@ try {
 const content = createBoardScene({
   game,
   shadowMapSize: FLAGS.shadowMapSize,
-  outlines: FLAGS.outlines,
-  theme: FLAGS.theme,
+  outlines: settings.get('outlines'),
+  theme: settings.get('theme'),
   locale: getLocale()
 });
 const hints = new MoveHints({ root: content.boardRoot });
@@ -211,6 +224,23 @@ const gameDialog = createGameDialog({
   onResign: resignGame
 });
 let debugOn = false;      // debug HUD + layers (see setDebug)
+const sheet = createSheetController({
+  element: el.infoSheet,
+  titleEl: el.sheetTitle,
+  bodyEl: el.sheetBody,
+  closeBtn: el.sheetClose,
+  settings,
+  getDebug: () => debugOn,
+  getAnchor: () => placement.state.useAnchor,
+  onToggleDebug: () => setDebug(!debugOn),
+  onToggleAnchor: () => hud.setAnchorButton(placement.toggleAnchor()),
+  onResetTransform: () => {
+    manipulation.resetTransform();
+    hud.flashStatus(L('چیدمان صفحه بازنشانی شد', 'Board transform reset'));
+  },
+  onZoom: (dir) => zoom(dir > 0 ? SCALE.STEP : 1 / SCALE.STEP)
+});
+const modalBlocked = () => promotionDialog.open || gameDialog.open || sheet.open;
 let editMode = false;
 let attaching = false;    // debug hit-test fan is being created
 let lastTapTime = -Infinity;
@@ -270,20 +300,20 @@ function handleInput(kind, x, y) {
     return;
   }
   if (editMode) return;
-  if (!animator.busy && !promotionDialog.open && !gameDialog.open) interaction.pick(kind, x, y);
+  if (!animator.busy && !modalBlocked()) interaction.pick(kind, x, y);
 }
 
 gestures = setupGestures(el.touchpad, {
   onTap: (x, y) => handleInput('dom', x, y),
   onDragStart: (x, y) => {
-    if (editMode && !animator.busy && !promotionDialog.open && !gameDialog.open) manipulation.beginDrag(x, y);
+    if (editMode && !animator.busy && !modalBlocked()) manipulation.beginDrag(x, y);
   },
   onDrag: (x, y) => {
-    if (editMode && !animator.busy && !promotionDialog.open && !gameDialog.open) manipulation.dragTo(x, y);
+    if (editMode && !animator.busy && !modalBlocked()) manipulation.dragTo(x, y);
   },
   onDragEnd: () => manipulation.endDrag(),
   onPinchStart: (gesture) => {
-    if (animator.busy || promotionDialog.open || gameDialog.open) return;
+    if (animator.busy || modalBlocked()) return;
     manipulation.endDrag();
     if (editMode) {
       manipulation.startTransform();
@@ -292,7 +322,7 @@ gestures = setupGestures(el.touchpad, {
     else pinchBase = content.boardRoot.scale.x;
   },
   onTransform: ({ ratio, angleDelta, centerX, centerY }) => {
-    if (animator.busy || promotionDialog.open || gameDialog.open) return;
+    if (animator.busy || modalBlocked()) return;
     if (editMode) {
       manipulation.dragTo(centerX, centerY);
       manipulation.transform({ ratio, angleDelta });
@@ -336,6 +366,17 @@ el.newGame.addEventListener('click', () => {
 });
 el.anchor.addEventListener('click', () => hud.setAnchorButton(placement.toggleAnchor()));
 el.debug.addEventListener('click', () => setDebug(!debugOn));
+el.btnRules?.addEventListener('click', () => {
+  settings.set('rulesSeen', true);
+  syncToolBar();
+  sheet.openRules();
+});
+el.btnSound?.addEventListener('click', () => {
+  settings.set('sound', !settings.get('sound'));
+});
+el.btnSettings?.addEventListener('click', () => {
+  sheet.openSettings();
+});
 
 // ---- debug on/off (off by default; ?debug=1 starts it on)
 async function attachDebugSources() {
@@ -361,6 +402,7 @@ function setDebug(on) {
   lastDebugLayerTs = 0;
   interaction.setSelectionDebug(on || FLAGS.selectionDebug);
   hud.setDebugUi(on);
+  el.debug.hidden = !on;
   hud.setAnchorButton(placement.state.useAnchor);
   dbg.setVisible(on);
   boardDebug.visible = on;
@@ -371,6 +413,7 @@ function setDebug(on) {
     dbg.detach();
     dbg.clear();
   }
+  sheet.refresh();
 }
 
 function setEditMode(on) {
@@ -381,6 +424,72 @@ function setEditMode(on) {
   el.mode.setAttribute('aria-pressed', String(editMode));
   el.resetTransform.hidden = !editMode;
 }
+
+function renderLandingThemes() {
+  if (!el.landingThemes) return;
+  const active = settings.get('theme');
+  el.landingThemes.replaceChildren(
+    ...THEME_IDS.map((id) => {
+      const th = THEMES[id];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'landing-theme-pill';
+      btn.setAttribute('aria-pressed', String(active === id));
+      const dot = document.createElement('span');
+      dot.className = 'landing-theme-dot';
+      dot.style.background = th.scene.darkSquare;
+      const text = document.createElement('span');
+      text.textContent = L(th.label.fa, th.label.en);
+      btn.append(dot, text);
+      btn.addEventListener('click', () => settings.set('theme', id));
+      return btn;
+    })
+  );
+}
+
+function syncToolBar() {
+  const soundOn = settings.get('sound');
+  if (el.btnRules) {
+    el.btnRules.innerHTML = ICON.book;
+    el.btnRules.classList.toggle('pulse', !settings.get('rulesSeen'));
+    const label = L('راهنمای بازی و واقعیت افزوده', 'Rules & AR guide');
+    el.btnRules.title = label;
+    el.btnRules.setAttribute('aria-label', label);
+  }
+  if (el.btnSound) {
+    el.btnSound.innerHTML = soundOn ? ICON.sound : ICON.mute;
+    el.btnSound.classList.toggle('is-muted', !soundOn);
+    el.btnSound.setAttribute('aria-pressed', String(soundOn));
+    const label = soundOn ? L('قطع صدا', 'Mute sound') : L('وصل صدا', 'Unmute sound');
+    el.btnSound.title = label;
+    el.btnSound.setAttribute('aria-label', label);
+  }
+  if (el.btnSettings) {
+    el.btnSettings.innerHTML = ICON.gear;
+    const label = L('تنظیمات', 'Settings');
+    el.btnSettings.title = label;
+    el.btnSettings.setAttribute('aria-label', label);
+  }
+}
+
+settings.onChange((key, value) => {
+  if (key === 'theme') {
+    applyTheme(value);
+    const active = content.setTheme(value);
+    hints.setTheme(active.scene);
+    placement.setTheme(active.scene);
+    renderLandingThemes();
+  } else if (key === 'sound') {
+    sound.setMuted(!value);
+    syncToolBar();
+  } else if (key === 'outlines') {
+    content.boardView.setOutlinesVisible(value);
+  } else if (key === 'reducedMotion') {
+    document.body?.classList?.toggle('reduced', value);
+  } else if (key === 'rulesSeen') {
+    syncToolBar();
+  }
+});
 
 function syncStaticLocale() {
   document.title = L('شطرنج واقعیت افزوده', 'AR Chess');
@@ -403,6 +512,8 @@ function syncStaticLocale() {
     el.handTitle.textContent = L('تشخیص دست', 'Hand test');
     el.handDetail.textContent = L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera');
   }
+  renderLandingThemes();
+  syncToolBar();
   app.syncARButtonLabel?.();
 }
 
@@ -418,6 +529,7 @@ onLocaleChange((nextLocale) => {
   promotionDialog.refreshLocale();
   gameDialog.refreshLocale();
   questPanel?.refreshLocale();
+  sheet.refresh();
   if (placement.state.phase === 'playing') {
     updateGameStatus(game.status());
   } else {

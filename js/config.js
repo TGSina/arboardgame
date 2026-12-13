@@ -33,8 +33,10 @@ export const FLAGS = Object.freeze({
   shadowMapSize: parseShadowSize(),
   xrFramebufferScale: parseNumber('xrscale', 1, 0.5, 1),
   outlines: query.get('outlines') !== '0',
+  hasOutlinesFlag: query.has('outlines'),
   // Visual board & HUD theme (?theme=walnut|aubergine|classic)
   theme: parseTheme(),
+  hasThemeFlag: query.has('theme') && THEME_IDS.includes(query.get('theme')),
   // Optional locale override (?locale=fa|en)
   locale: query.get('locale') === 'fa' || query.get('locale') === 'en' ? query.get('locale') : null,
   // Meta Quest headset mode (?quest=1 to force on, ?quest=0 to disable)

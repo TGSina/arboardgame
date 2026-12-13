@@ -22,7 +22,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 
 ## 1. Platform Compatibilization Milestones (New)
 
-### P0: Theme System, Typography & Design Tokens ⬜
+### P0: Theme System, Typography & Design Tokens 🧪
 **Goal:** Align visual language (colors, fonts, borders, shadows, buttons, dialogs) with 3miz without altering any AR or chess behavior.
 **Work:**
 - Vendor open-source `Vazirmatn` (`woff2`) into `lib/fonts/` (and hook `IRANYekanX` CSS font-face for 3miz deployment without shipping proprietary font files outside 3miz's licensed origin).
@@ -34,7 +34,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
   - `classic` (preserves original `#3f7d3a` / `#f5ecd0` tournament board)
 **Exit:** Visual parity with 3miz UI tokens on light/dark/AR overlay; zero gameplay or WebXR change; unit tests for `applyTheme` and 3D theme presets pass.
 
-### P1: Bilingual i18n (`fa` RTL / `en` LTR) & Persian Numerals ⬜
+### P1: Bilingual i18n (`fa` RTL / `en` LTR) & Persian Numerals 🧪
 **Goal:** Make every UI string, dialog, status message, and fallback screen bilingual (`fa` + `en`) with automatic RTL/LTR layout.
 **Work:**
 - Create `js/ui/i18n.js` modeled on `@3miz/game-ui/core` (`setLocale`, `L(fa, en)`, `num()` for Persian digits `۰–۹`, `dir` switching on `<html>`).
@@ -44,7 +44,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 - Enforce `letter-spacing: 0` and `text-transform: none` in RTL so Persian characters never break.
 **Exit:** Switching `?locale=fa` and `?locale=en` renders natural Persian and English across all HUD states and dialogs without text clipping at `347×553` and `360px` widths.
 
-### P2: 3miz HUD Ergonomics, Settings/Rules Sheets & Audio Controls ⬜
+### P2: 3miz HUD Ergonomics, Settings/Rules Sheets & Audio Controls 🧪
 **Goal:** Declutter the AR HUD to match 3miz's tool-bar + bottom-sheet UX while keeping Play/Edit/Re-place fast to reach.
 **Work:**
 - Replace generic text buttons with crisp Tabler-compatible inline SVG icons (respecting 3miz's one-icon-one-meaning rule) and a compact tool cluster: **Rules (book)**, **Settings (gear)**, **Sound toggle**, **Edit/Play board mode**, **Re-place**.
