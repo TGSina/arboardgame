@@ -21,8 +21,10 @@ import { createSoundEffects } from './ui/sound-effects.js';
 import { createDebug, createBoardDebug } from './debug/debug.js';
 import { createDebugHud } from './debug/debug-hud.js';
 import { createHandMode } from './input/hand-mode.js';
+import { applyTheme } from './theme/themes.js';
 
 const $ = (id) => document.getElementById(id);
+applyTheme(FLAGS.theme);
 const el = {
   landing: $('landing'), landingTitle: $('landing-title'), landingMessage: $('landing-message'),
   overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'),
@@ -87,9 +89,11 @@ try {
 const content = createBoardScene({
   game,
   shadowMapSize: FLAGS.shadowMapSize,
-  outlines: FLAGS.outlines
+  outlines: FLAGS.outlines,
+  theme: FLAGS.theme
 });
 const hints = new MoveHints({ root: content.boardRoot });
+hints.setTheme(content.theme.scene);
 const animator = new MoveAnimator({ boardView: content.boardView });
 if (!FLAGS.modelsProcedural) {
   new ChessModelLoader().load()
@@ -193,6 +197,7 @@ const manipulation = new BoardManipulation({
   boardRoot: content.boardRoot,
   setBoardScale: content.setBoardScale
 });
+placement.setTheme(content.theme.scene);
 const debugHud = createDebugHud({ app, placement, dbg, content, hud });
 const gameDialog = createGameDialog({
   element: el.gameDialog,

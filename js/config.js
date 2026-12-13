@@ -1,7 +1,13 @@
 // App-wide constants and URL flags. URL options are empty in non-browser environments.
 import { detectQuestPlatform } from './xr/platform.js';
+import { DEFAULT_THEME, THEME_IDS } from './theme/themes.js';
 
 const query = new URLSearchParams(globalThis.location?.search ?? '');
+
+function parseTheme() {
+  const raw = query.get('theme');
+  return raw && THEME_IDS.includes(raw) ? raw : DEFAULT_THEME;
+}
 
 function parseNumber(name, fallback, min, max) {
   const raw = query.get(name);
@@ -27,6 +33,8 @@ export const FLAGS = Object.freeze({
   shadowMapSize: parseShadowSize(),
   xrFramebufferScale: parseNumber('xrscale', 1, 0.5, 1),
   outlines: query.get('outlines') !== '0',
+  // Visual board & HUD theme (?theme=walnut|aubergine|classic)
+  theme: parseTheme(),
   // Meta Quest headset mode (?quest=1 to force on, ?quest=0 to disable)
   quest: detectQuestPlatform(),
   // ?hands=1 opts into the experimental M8.1 hand test (adds camera-access to the AR session)

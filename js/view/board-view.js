@@ -1,16 +1,41 @@
 import * as THREE from 'three';
 import { SQUARE, SURFACE_Y } from './board.js';
-import { createPieceGeometry, createPieceMaterials, OUTLINE_SCALE, PIECE_TYPES } from './pieces.js';
+import {
+  applyPieceMaterialsTheme,
+  createPieceGeometry,
+  createPieceMaterials,
+  OUTLINE_SCALE,
+  PIECE_TYPES
+} from './pieces.js';
+import { DEFAULT_THEME, resolveTheme } from '../theme/themes.js';
 
 const COLORS = ['white', 'black'];
 const MAX_PIECES_PER_BATCH = 64;
 const MAX_PIECES = 32;
 
+function createContactShadowTexture() {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext?.('2d');
+  if (!g || typeof g.createRadialGradient !== 'function') return null;
+  const r = g.createRadialGradient(64, 64, 8, 64, 64, 60);
+  r.addColorStop(0, 'rgba(18, 12, 26, .48)');
+  r.addColorStop(0.55, 'rgba(18, 12, 26, .22)');
+  r.addColorStop(1, 'rgba(18, 12, 26, 0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export class BoardView {
-  constructor(game, { onChange = null } = {}) {
+  constructor(game, { onChange = null, theme = DEFAULT_THEME } = {}) {
     this.root = new THREE.Group();
     this.root.name = 'pieces';
     this.onChange = onChange;
+    this.sceneTheme = typeof theme === 'string' ? resolveTheme(theme).scene : theme;
     this.batches = new Map();
     this.pieceInstances = new Map();
     this.modelGeometries = null;
@@ -33,9 +58,25 @@ export class BoardView {
     this.pickMesh.count = 0;
     this.root.add(this.pickMesh);
 
+    const shadowTex = createContactShadowTexture();
+    this.shadowMesh = shadowTex
+      ? new THREE.InstancedMesh(
+          new THREE.PlaneGeometry(SQUARE * 0.92, SQUARE * 0.92).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }),
+          MAX_PIECES
+        )
+      : null;
+    if (this.shadowMesh) {
+      this.shadowMesh.name = 'piece-contact-shadows';
+      this.shadowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.shadowMesh.frustumCulled = false;
+      this.shadowMesh.count = 0;
+      this.root.add(this.shadowMesh);
+    }
+
     this.captureGhost = new THREE.Mesh(
       createPieceGeometry('p'),
-      new THREE.MeshStandardMaterial({ color: 0xfff2d6, transparent: true, depthWrite: false, roughness: 0.38 })
+      new THREE.MeshStandardMaterial({ color: this.sceneTheme.whitePiece, transparent: true, depthWrite: false, roughness: 0.36 })
     );
     this.captureGhost.name = 'capture-animation';
     this.captureGhost.visible = false;
@@ -43,15 +84,16 @@ export class BoardView {
 
     this.promotionGhost = new THREE.Mesh(
       createPieceGeometry('p'),
-      new THREE.MeshStandardMaterial({ color: 0xfff2d6, transparent: true, depthWrite: false, roughness: 0.38 })
+      new THREE.MeshStandardMaterial({ color: this.sceneTheme.whitePiece, transparent: true, depthWrite: false, roughness: 0.36 })
     );
     this.promotionGhost.name = 'promotion-animation';
     this.promotionGhost.visible = false;
     this.root.add(this.promotionGhost);
     this.root.add(this.modelDebug);
 
+    applyPieceMaterialsTheme(this.sceneTheme);
     for (const color of COLORS) {
-      const materials = createPieceMaterials(color);
+      const materials = createPieceMaterials(color, this.sceneTheme);
       for (const type of PIECE_TYPES) {
         const key = `${color}-${type}`;
         const geometry = createPieceGeometry(type);
@@ -79,11 +121,28 @@ export class BoardView {
     this.syncFrom(game);
   }
 
+  setTheme(themeOrId) {
+    this.sceneTheme = typeof themeOrId === 'string' ? resolveTheme(themeOrId).scene : themeOrId;
+    applyPieceMaterialsTheme(this.sceneTheme);
+    this.onChange?.();
+  }
+
+  #setShadowPose(index, x, y, z, scale = 1) {
+    if (!this.shadowMesh) return;
+    const heightFactor = Math.max(0.35, 1 - Math.max(0, y - SURFACE_Y) / 0.08);
+    this.transform.position.set(x, SURFACE_Y + 0.00025, z);
+    this.transform.rotation.set(0, 0, 0);
+    this.transform.scale.setScalar(scale * heightFactor);
+    this.transform.updateMatrix();
+    this.shadowMesh.setMatrixAt(index, this.transform.matrix);
+  }
+
   syncFrom(game) {
     this.currentGame = game;
     this.pieceInstances.clear();
     this.pickIds.length = 0;
     this.pickMesh.count = 0;
+    if (this.shadowMesh) this.shadowMesh.count = 0;
     for (const batch of this.batches.values()) {
       batch.ids.length = 0;
       batch.surface.count = 0;
@@ -100,6 +159,7 @@ export class BoardView {
       const instanceId = batch.surface.count++;
       batch.outline.count++;
       const pickInstanceId = this.pickMesh.count++;
+      const shadowInstanceId = this.shadowMesh ? this.shadowMesh.count++ : -1;
       batch.ids[instanceId] = piece.id;
       this.pickIds[pickInstanceId] = piece.id;
 
@@ -119,6 +179,11 @@ export class BoardView {
       this.transform.updateMatrix();
       batch.outline.setMatrixAt(instanceId, this.transform.matrix);
 
+      if (shadowInstanceId >= 0) {
+        this.#setShadowPose(shadowInstanceId, position.x, position.y, position.z, 1);
+      }
+
+      this.transform.position.copy(position);
       this.transform.position.y += 0.0375;
       this.transform.rotation.set(0, 0, 0);
       this.transform.scale.setScalar(1);
@@ -126,7 +191,7 @@ export class BoardView {
       this.pickMesh.setMatrixAt(pickInstanceId, this.transform.matrix);
 
       this.pieceInstances.set(piece.id, {
-        batch, instanceId, pickInstanceId, type: piece.type, color: piece.color,
+        batch, instanceId, pickInstanceId, shadowInstanceId, type: piece.type, color: piece.color,
         position, rotationY
       });
     }
@@ -138,6 +203,7 @@ export class BoardView {
       batch.outline.instanceMatrix.needsUpdate = true;
     }
     this.pickMesh.instanceMatrix.needsUpdate = true;
+    if (this.shadowMesh) this.shadowMesh.instanceMatrix.needsUpdate = true;
     if (this.modelDebug.visible) this.#updateModelDebug();
     this.onChange?.();
   }
@@ -201,7 +267,12 @@ export class BoardView {
     piece.batch.surface.instanceMatrix.needsUpdate = true;
     piece.batch.outline.instanceMatrix.needsUpdate = true;
 
-    this.transform.position.y += 0.0375;
+    if (this.shadowMesh && piece.shadowInstanceId >= 0) {
+      this.#setShadowPose(piece.shadowInstanceId, x, y, z, scale);
+      this.shadowMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    this.transform.position.set(x, y + 0.0375, z);
     this.transform.rotation.set(0, 0, 0);
     this.transform.scale.setScalar(1);
     this.transform.updateMatrix();
@@ -213,7 +284,9 @@ export class BoardView {
 
   showCaptureGhost(type, color, x, y, z) {
     this.captureGhost.geometry = this.modelGeometries?.[type] ?? createPieceGeometry(type);
-    this.captureGhost.material.color.setHex(color === 'white' ? 0xfff2d6 : 0x24242c);
+    this.captureGhost.material.color.setHex(
+      color === 'white' ? this.sceneTheme.whitePiece : this.sceneTheme.blackPiece
+    );
     this.captureGhost.material.opacity = 1;
     this.captureGhost.position.set(x, y, z);
     this.captureGhost.scale.setScalar(1);
@@ -229,7 +302,9 @@ export class BoardView {
 
   showPromotionGhost(type, color, x, y, z) {
     this.promotionGhost.geometry = this.modelGeometries?.[type] ?? createPieceGeometry(type);
-    this.promotionGhost.material.color.setHex(color === 'white' ? 0xfff2d6 : 0x24242c);
+    this.promotionGhost.material.color.setHex(
+      color === 'white' ? this.sceneTheme.whitePiece : this.sceneTheme.blackPiece
+    );
     this.promotionGhost.material.opacity = 1;
     this.promotionGhost.position.set(x, y, z);
     this.promotionGhost.scale.setScalar(1);

@@ -6,3 +6,4 @@ Archive.zip
 3miz_platform/
 .tmp-mp/
 .tmp-npm-cache/
+__pycache__/

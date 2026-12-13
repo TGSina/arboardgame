@@ -3,7 +3,7 @@ import math
 import struct
 from pathlib import Path
 
-SEGMENTS = 24
+SEGMENTS = 28
 
 
 class Mesh:
@@ -18,6 +18,7 @@ class Mesh:
         face = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
         if expected and sum(face[i] * expected[i] for i in range(3)) < 0:
             b, c = c, b
+            face = (-face[0], -face[1], -face[2])
             if normals:
                 normals = (normals[0], normals[2], normals[1])
         if normals is None:
@@ -118,6 +119,60 @@ class Mesh:
                     continue
                 self.quad(a, b, c, d, normals, expected)
 
+    def cylinder(self, center, radius_bottom, radius_top, height, segments=12):
+        cx, cy, cz = center
+        half = height / 2
+        ring_b = []
+        ring_t = []
+        for col in range(segments + 1):
+            angle = math.tau * col / segments
+            ca, sa = math.cos(angle), math.sin(angle)
+            ring_b.append(((cx + radius_bottom * ca, cy - half, cz + radius_bottom * sa), (ca, 0, sa)))
+            ring_t.append(((cx + radius_top * ca, cy + half, cz + radius_top * sa), (ca, 0, sa)))
+        for col in range(segments):
+            a, na = ring_b[col]
+            b, nb = ring_b[col + 1]
+            c, nc = ring_t[col + 1]
+            d, nd = ring_t[col]
+            mid_a = math.tau * (col + 0.5) / segments
+            self.quad(a, b, c, d, (na, nb, nc, nd), expected=(math.cos(mid_a), 0, math.sin(mid_a)))
+            self.triangle((cx, cy + half, cz), d, c, expected=(0, 1, 0))
+            self.triangle((cx, cy - half, cz), a, b, expected=(0, -1, 0))
+
+    def beveled_slab(self, width, height, depth, bevel=0.003):
+        hx, hz = width / 2, depth / 2
+        ix, iz = hx - bevel, hz - bevel
+        # Bottom, mid-lower, mid-upper, top rings
+        rings = [
+            (0.0, ix, iz),
+            (bevel * 0.65, hx, hz),
+            (height - bevel * 0.65, hx, hz),
+            (height, ix, iz),
+        ]
+        # Top & bottom caps
+        self.quad((-ix, height, iz), (ix, height, iz), (ix, height, -iz), (-ix, height, -iz), expected=(0, 1, 0))
+        self.quad((-ix, 0.0, -iz), (ix, 0.0, -iz), (ix, 0.0, iz), (-ix, 0.0, iz), expected=(0, -1, 0))
+
+        def corners(rx, rz, y):
+            return [
+                (-rx, y, rz),
+                (rx, y, rz),
+                (rx, y, -rz),
+                (-rx, y, -rz),
+            ]
+
+        side_normals = [(0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0)]
+        for r_idx in range(len(rings) - 1):
+            y0, x0, z0 = rings[r_idx]
+            y1, x1, z1 = rings[r_idx + 1]
+            c0 = corners(x0, z0, y0)
+            c1 = corners(x1, z1, y1)
+            for s in range(4):
+                s_next = (s + 1) % 4
+                nx, _, nz = side_normals[s]
+                exp_y = -0.5 if r_idx == 0 else (0.5 if r_idx == 2 else 0.0)
+                self.quad(c0[s], c0[s_next], c1[s_next], c1[s], expected=(nx, exp_y, nz))
+
     def plane_quad(self, x0, z0, x1, z1, y):
         self.quad((x0, y, z0), (x0, y, z1), (x1, y, z1), (x1, y, z0), expected=(0, 1, 0))
 
@@ -128,49 +183,64 @@ class Mesh:
         self.colors.extend(color * vertex_count)
 
 
+def turned_base(radius_scale=1.0, waist_height=0.022, neck_radius=0.0065):
+    r = lambda v: v * radius_scale
+    return [
+        (0.0, 0.0),
+        (r(0.0135), 0.0),
+        (r(0.016), 0.0018),
+        (r(0.0165), 0.0036),
+        (r(0.0142), 0.0052),
+        (r(0.0115), 0.0072),
+        (r(0.0096), 0.0105),
+        (neck_radius * 1.15, waist_height * 0.65),
+        (neck_radius, waist_height),
+    ]
+
+
 def piece_mesh(kind):
     mesh = Mesh()
     profiles = {
-        'pawn': [(0.0, 0), (0.012, 0), (0.015, 0.002), (0.016, 0.004), (0.011, 0.009), (0.007, 0.015), (0.008, 0.019), (0.006, 0.024), (0.0, 0.025)],
-        'rook': [(0.0, 0), (0.014, 0), (0.018, 0.002), (0.018, 0.005), (0.011, 0.01), (0.009, 0.028), (0.014, 0.03), (0.015, 0.034), (0.015, 0.038), (0.0, 0.038)],
-        'knight': [(0.0, 0), (0.014, 0), (0.017, 0.002), (0.017, 0.005), (0.011, 0.009), (0.0, 0.01)],
-        'bishop': [(0.0, 0), (0.014, 0), (0.017, 0.002), (0.017, 0.005), (0.01, 0.01), (0.007, 0.019), (0.009, 0.023), (0.007, 0.03), (0.004, 0.037), (0.0, 0.043)],
-        'queen': [(0.0, 0), (0.015, 0), (0.018, 0.002), (0.018, 0.005), (0.011, 0.01), (0.007, 0.024), (0.009, 0.028), (0.006, 0.036), (0.0, 0.043)],
-        'king': [(0.0, 0), (0.015, 0), (0.018, 0.002), (0.018, 0.005), (0.011, 0.01), (0.008, 0.025), (0.011, 0.029), (0.006, 0.037), (0.004, 0.045), (0.0, 0.046)],
+        'pawn': turned_base(0.96, 0.0205, 0.0054) + [(0.0086, 0.0218), (0.0084, 0.0234), (0.0052, 0.0246), (0.0, 0.0246)],
+        'rook': turned_base(1.06, 0.029, 0.0082) + [(0.0118, 0.031), (0.0134, 0.0332), (0.0136, 0.0385), (0.0085, 0.0385), (0.0082, 0.0355), (0.0, 0.0355)],
+        'knight': turned_base(1.04, 0.0082, 0.0108) + [(0.0, 0.0085)],
+        'bishop': turned_base(1.02, 0.025, 0.0058) + [(0.0094, 0.0265), (0.0092, 0.0282), (0.0058, 0.0295), (0.0086, 0.0345), (0.0082, 0.0385), (0.0045, 0.0432), (0.0, 0.0446)],
+        'queen': turned_base(1.08, 0.0295, 0.0064) + [(0.0104, 0.0315), (0.0102, 0.0332), (0.0064, 0.0345), (0.0096, 0.0405), (0.0112, 0.0442), (0.0072, 0.0442), (0.0048, 0.0462), (0.0, 0.0465)],
+        'king': turned_base(1.12, 0.032, 0.007) + [(0.0116, 0.0342), (0.0114, 0.036), (0.0072, 0.0376), (0.0102, 0.0445), (0.0116, 0.0478), (0.0068, 0.0492), (0.0, 0.0498)],
     }
     mesh.lathe(profiles[kind])
     if kind == 'pawn':
-        mesh.sphere((0, 0.029, 0), (0.0075, 0.0075, 0.0075))
+        mesh.sphere((0, 0.0305, 0), (0.0074, 0.0074, 0.0074), rings=10, segments=20)
     elif kind == 'rook':
-        for x in (-0.009, 0.009):
-            for z in (-0.009, 0.009):
-                mesh.box((x, 0.041, z), (0.008, 0.007, 0.008))
+        for i in range(4):
+            angle = i * math.pi / 2 + math.pi / 4
+            mesh.cylinder((math.cos(angle) * 0.0092, 0.0412, math.sin(angle) * 0.0092), 0.004, 0.0036, 0.0055, segments=10)
     elif kind == 'knight':
-        mesh.sphere((0, 0.023, 0), (0.009, 0.012, 0.009))
-        mesh.sphere((0, 0.029, 0.008), (0.0065, 0.005, 0.009))
-        mesh.box((-0.004, 0.036, 0), (0.003, 0.01, 0.003))
-        mesh.box((0.004, 0.036, 0), (0.003, 0.01, 0.003))
+        mesh.sphere((0, 0.021, -0.001), (0.0082, 0.0135, 0.0105), rings=10, segments=18)
+        mesh.sphere((0, 0.030, 0.0065), (0.0062, 0.0052, 0.0102), rings=8, segments=16)
+        mesh.sphere((0, 0.024, -0.0085), (0.0046, 0.0115, 0.0045), rings=8, segments=14)
+        mesh.box((-0.0042, 0.0375, -0.001), (0.003, 0.0085, 0.0035))
+        mesh.box((0.0042, 0.0375, -0.001), (0.003, 0.0085, 0.0035))
     elif kind == 'bishop':
-        mesh.sphere((0, 0.038, 0), (0.004, 0.004, 0.004))
-        mesh.sphere((0, 0.046, 0), (0.003, 0.003, 0.003))
+        mesh.sphere((0, 0.0468, 0), (0.0032, 0.0032, 0.0032), rings=8, segments=14)
     elif kind == 'queen':
-        mesh.sphere((0, 0.044, 0), (0.0045, 0.0045, 0.0045))
-        for x in (-0.007, 0.007):
-            for z in (-0.007, 0.007):
-                mesh.sphere((x, 0.044, z), (0.0028, 0.003, 0.0028))
+        mesh.sphere((0, 0.0495, 0), (0.0038, 0.0038, 0.0038), rings=8, segments=14)
+        for i in range(6):
+            angle = i * math.tau / 6
+            mesh.sphere((math.cos(angle) * 0.0086, 0.0452, math.sin(angle) * 0.0086), (0.0023, 0.0023, 0.0023), rings=6, segments=10)
     elif kind == 'king':
-        mesh.box((0, 0.052, 0), (0.004, 0.014, 0.004))
-        mesh.box((0, 0.053, 0), (0.014, 0.004, 0.004))
+        mesh.box((0, 0.0555, 0), (0.0038, 0.0125, 0.0038))
+        mesh.box((0, 0.0572, 0), (0.0115, 0.0034, 0.0038))
     return mesh
 
 
 def board_meshes():
     frame = Mesh()
-    frame.box((0, 0.006, 0), (0.44, 0.012, 0.44))
+    frame.beveled_slab(0.44, 0.012, 0.44, bevel=0.003)
     surface = Mesh()
     colors = {
-        'light': tuple(srgb_to_linear(value / 255) for value in (245, 236, 208)),
-        'dark': tuple(srgb_to_linear(value / 255) for value in (63, 125, 58)),
+        'light': tuple(srgb_to_linear(value / 255) for value in (243, 230, 200)),
+        'dark': tuple(srgb_to_linear(value / 255) for value in (124, 83, 51)),
     }
     for row in range(8):
         for col in range(8):
@@ -223,9 +293,9 @@ def add_primitive(mesh, material, binary, views, accessors):
 
 def main():
     materials = [
-        {'name': 'Ivory', 'pbrMetallicRoughness': {'baseColorFactor': [0.94, 0.87, 0.70, 1], 'metallicFactor': 0.02, 'roughnessFactor': 0.38}},
-        {'name': 'Dark wood frame', 'pbrMetallicRoughness': {'baseColorFactor': [0.28, 0.16, 0.08, 1], 'metallicFactor': 0, 'roughnessFactor': 0.72}},
-        {'name': 'Chess squares', 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'metallicFactor': 0, 'roughnessFactor': 0.7}},
+        {'name': 'Ivory', 'pbrMetallicRoughness': {'baseColorFactor': [0.96, 0.92, 0.84, 1], 'metallicFactor': 0.03, 'roughnessFactor': 0.34}},
+        {'name': 'Walnut frame', 'pbrMetallicRoughness': {'baseColorFactor': [0.54, 0.37, 0.22, 1], 'metallicFactor': 0.02, 'roughnessFactor': 0.48}},
+        {'name': 'Chess squares', 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'metallicFactor': 0, 'roughnessFactor': 0.56}},
     ]
     binary, views, accessors = bytearray(), [], []
     meshes, nodes = [], []

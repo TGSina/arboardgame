@@ -18,11 +18,13 @@ rmSync('lib/three', { recursive: true, force: true });
 mkdirSync('lib/three/addons/webxr', { recursive: true });
 mkdirSync('lib/three/addons/loaders', { recursive: true });
 mkdirSync('lib/three/addons/utils', { recursive: true });
+mkdirSync('lib/three/addons/geometries', { recursive: true });
 cpSync(need(nm('three/build')), 'lib/three/build', { recursive: true });
 cpSync(need(nm('three/examples/jsm/webxr/ARButton.js')), 'lib/three/addons/webxr/ARButton.js');
 cpSync(need(nm('three/examples/jsm/loaders/GLTFLoader.js')), 'lib/three/addons/loaders/GLTFLoader.js');
 cpSync(need(nm('three/examples/jsm/utils/BufferGeometryUtils.js')), 'lib/three/addons/utils/BufferGeometryUtils.js');
 cpSync(need(nm('three/examples/jsm/utils/SkeletonUtils.js')), 'lib/three/addons/utils/SkeletonUtils.js');
+cpSync(need(nm('three/examples/jsm/geometries/RoundedBoxGeometry.js')), 'lib/three/addons/geometries/RoundedBoxGeometry.js');
 cpSync(need(nm('three/LICENSE')), 'lib/three/LICENSE');
 
 // chess.js (single-file ESM build)
@@ -54,7 +56,7 @@ writeFileSync(
 
 | Library | Version | Source | License |
 | --- | --- | --- | --- |
-| three.js | ${version('three')} (build, ARButton, GLTFLoader, BufferGeometryUtils, SkeletonUtils) | <https://github.com/mrdoob/three.js> | MIT (lib/three/LICENSE) |
+| three.js | ${version('three')} (build, ARButton, GLTFLoader, BufferGeometryUtils, SkeletonUtils, RoundedBoxGeometry) | <https://github.com/mrdoob/three.js> | MIT (lib/three/LICENSE) |
 | chess.js | ${version('chess.js')} | <https://github.com/jhlywa/chess.js> | BSD-2-Clause (lib/chess.js/LICENSE) |
 | @mediapipe/tasks-vision | ${version('@mediapipe/tasks-vision')} (ESM bundle + vision wasm) | <https://github.com/google-ai-edge/mediapipe> | Apache-2.0 (lib/mediapipe/LICENSE) |
 | hand_landmarker.task | float16/1 (MediaPipe Hand Landmarker) | <https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task> | Apache-2.0 (lib/mediapipe/LICENSE) |

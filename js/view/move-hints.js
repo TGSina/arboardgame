@@ -4,11 +4,7 @@ import { squareToColRow } from '../core/squares.js';
 
 const MAX_HINTS = 27;
 const HINT_Y = SURFACE_Y + 0.001;
-const SELECTED_COLOR = new THREE.Color(0x00d8ff);
 const DEBUG_SELECTED_COLOR = new THREE.Color(0xffe34d);
-const LAST_FROM_COLOR = new THREE.Color(0xffc857);
-const LAST_TO_COLOR = new THREE.Color(0xff7a45);
-const EMPTY_TARGET_COLOR = new THREE.Color(0x35f0c2);
 
 export class MoveHints {
   constructor({ root }) {
@@ -20,10 +16,13 @@ export class MoveHints {
     this.lastMove = null;
     this.selectionDebug = false;
     this.checkedSquare = null;
+    this.selectedColor = new THREE.Color(0x00d8ff);
+    this.lastFromColor = new THREE.Color(0xffc857);
+    this.lastToColor = new THREE.Color(0xff7a45);
 
     this.emptyTargets = new THREE.InstancedMesh(
       new THREE.CircleGeometry(0.015, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: EMPTY_TARGET_COLOR, transparent: true, opacity: 0.78, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x35f0c2, transparent: true, opacity: 0.78, depthWrite: false }),
       MAX_HINTS
     );
     this.captureTargets = new THREE.InstancedMesh(
@@ -33,7 +32,7 @@ export class MoveHints {
     );
     this.selectedTile = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(SQUARE * 0.92, SQUARE * 0.92).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: SELECTED_COLOR, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }),
       1
     );
     this.focus = new THREE.InstancedMesh(
@@ -131,6 +130,22 @@ export class MoveHints {
     this.#updateFocus();
   }
 
+  setTheme(sceneTheme) {
+    if (!sceneTheme) return;
+    if (sceneTheme.selectedHint !== undefined) this.selectedColor.setHex(sceneTheme.selectedHint);
+    if (sceneTheme.emptyHint !== undefined) {
+      this.emptyTargets.material.color.setHex(sceneTheme.emptyHint);
+      this.hoverRing.material.color.setHex(sceneTheme.emptyHint);
+    }
+    if (sceneTheme.captureHint !== undefined) {
+      this.captureTargets.material.color.setHex(sceneTheme.captureHint);
+      this.checkPulse.material.color.setHex(sceneTheme.captureHint);
+    }
+    if (sceneTheme.lastFromHint !== undefined) this.lastFromColor.setHex(sceneTheme.lastFromHint);
+    if (sceneTheme.lastToHint !== undefined) this.lastToColor.setHex(sceneTheme.lastToHint);
+    this.#updateFocus();
+  }
+
   clear() {
     this.clearTargets();
     this.setSelected(null);
@@ -154,17 +169,17 @@ export class MoveHints {
       const from = squareToColRow(this.lastMove.from);
       const to = squareToColRow(this.lastMove.to);
       this.#setSquareMatrix(this.focus, count, from.col, from.row, HINT_Y);
-      this.focus.setColorAt(count++, LAST_FROM_COLOR);
+      this.focus.setColorAt(count++, this.lastFromColor);
       this.#setSquareMatrix(this.focus, count, to.col, to.row, HINT_Y);
-      this.focus.setColorAt(count++, LAST_TO_COLOR);
+      this.focus.setColorAt(count++, this.lastToColor);
     }
     if (this.selectedSquare) {
       const selected = squareToColRow(this.selectedSquare);
       this.#setSquareMatrix(this.selectedTile, 0, selected.col, selected.row, HINT_Y);
       this.selectedTile.count = 1;
-      this.selectedTile.setColorAt(0, this.selectionDebug ? DEBUG_SELECTED_COLOR : SELECTED_COLOR);
+      this.selectedTile.setColorAt(0, this.selectionDebug ? DEBUG_SELECTED_COLOR : this.selectedColor);
       this.#setSquareMatrix(this.focus, count, selected.col, selected.row, HINT_Y);
-      this.focus.setColorAt(count++, this.selectionDebug ? DEBUG_SELECTED_COLOR : SELECTED_COLOR);
+      this.focus.setColorAt(count++, this.selectionDebug ? DEBUG_SELECTED_COLOR : this.selectedColor);
     }
     this.focus.count = count;
     this.selectedTile.instanceMatrix.needsUpdate = true;

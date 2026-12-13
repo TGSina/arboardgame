@@ -18,9 +18,10 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
   };
 
   // reticle (where the surface hit is)
+  const reticleMat = new THREE.MeshBasicMaterial({ color: 0xffc23d });
   const reticle = new THREE.Mesh(
     new THREE.RingGeometry(0.06, 0.08, 32).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+    reticleMat
   );
   reticle.matrixAutoUpdate = false;
   reticle.visible = false;
@@ -32,20 +33,18 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
   ghost.visible = false;
   const ghostInner = new THREE.Group();
   ghost.add(ghostInner);
-  {
-    const grid = new THREE.GridHelper(boardSize, 8, 0x00e5ff, 0x00e5ff);
-    grid.material.transparent = true;
-    grid.material.opacity = 0.9;
-    grid.material.depthTest = false;
-    const fill = new THREE.Mesh(
-      new THREE.PlaneGeometry(boardSize, boardSize).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide })
-    );
-    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.045, 3), new THREE.MeshBasicMaterial({ color: 0xffd400 }));
-    arrow.rotation.x = Math.PI / 2;               // points toward the player's side (+z)
-    arrow.position.set(0, 0.01, boardSize / 2 + 0.04);
-    ghostInner.add(fill, grid, arrow);
-  }
+  const grid = new THREE.GridHelper(boardSize, 8, 0xffc23d, 0xffc23d);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.9;
+  grid.material.depthTest = false;
+  const fill = new THREE.Mesh(
+    new THREE.PlaneGeometry(boardSize, boardSize).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide })
+  );
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.045, 3), new THREE.MeshBasicMaterial({ color: 0xffc23d }));
+  arrow.rotation.x = Math.PI / 2;               // points toward the player's side (+z)
+  arrow.position.set(0, 0.01, boardSize / 2 + 0.04);
+  ghostInner.add(fill, grid, arrow);
   scene.add(ghost);
 
   // placement group: pose comes from the hit (then from the anchor); boardRoot adds yaw + scale
@@ -188,5 +187,14 @@ export function createPlacement({ app, boardRoot, boardSize, hooks = {}, log = (
     }
   });
 
-  return { state, group, reticle, reset, requestPlace, toggleAnchor };
+  function setTheme(sceneTheme) {
+    if (!sceneTheme || sceneTheme.reticle === undefined) return;
+    reticleMat.color.setHex(sceneTheme.reticle);
+    fill.material.color.setHex(sceneTheme.reticle);
+    if (Array.isArray(grid.material)) grid.material.forEach((m) => m.color?.setHex(sceneTheme.reticle));
+    else grid.material.color?.setHex(sceneTheme.reticle);
+    arrow.material.color.setHex(sceneTheme.selectedHint ?? sceneTheme.reticle);
+  }
+
+  return { state, group, reticle, reset, requestPlace, toggleAnchor, setTheme };
 }
