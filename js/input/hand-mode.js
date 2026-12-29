@@ -21,6 +21,8 @@ import { localToSquare, SQUARE } from '../view/board.js';
 const CAMERA_WAIT_MS = 2500;
 const CAPTURE_ERROR_LIMIT = 3;
 const SURFACE_GRACE_MS = 300;
+const GRAB_OFF_BOARD_GRACE_MS = 650;
+const PINCH_STABILIZE_MS = 220;
 const MISS_FLASH_MS = 280;
 
 export function createHandMode({
@@ -56,6 +58,8 @@ export function createHandMode({
   let warmRequested = false;
 
   let lastHandAt = -Infinity;
+  let lastPinchDownAt = -Infinity;
+  let lastFrameAspect = 1;
   let holdingDropout = false;
   let lastSurfaceHitAt = -Infinity;
   let lastLocalX = 0;
@@ -82,8 +86,16 @@ export function createHandMode({
   function handlePointerAction(result, timestamp) {
     const { action, from, to } = result;
     if (!action || !interaction) return;
-    if (animator?.busy) return;
+    if (animator?.busy) {
+      if (action === 'pinch-down') pointer.deferPinchDown();
+      return;
+    }
+    const isMiss = (beforeSel, ok) => (
+      (!beforeSel && !ok)
+      || (ok && typeof ok === 'object' && ok.ok === false && ok.reason !== 'promotion-required')
+    );
     if (action === 'pinch-down' && to) {
+      lastPinchDownAt = timestamp;
       if (!interaction.selectedSquare && interaction.canSelectPiece?.(to)) {
         interaction.tapPiece(to);
         pointer.beginGrab(to);
@@ -92,7 +104,7 @@ export function createHandMode({
         const piece = interaction.pieceAt?.(to);
         const beforeSel = interaction.selectedSquare;
         const ok = piece ? interaction.tapPiece(to) : interaction.tapSquare(to);
-        if (!beforeSel && !ok) {
+        if (isMiss(beforeSel, ok)) {
           missUntil = timestamp + MISS_FLASH_MS;
           log(`hand pinch miss ${to} (r=${lastRatio.toFixed(2)})`);
         } else {
@@ -100,15 +112,20 @@ export function createHandMode({
         }
       }
     } else if (action === 'drop' && from && to) {
-      interaction.tapSquare(to);
-      log(`hand drop ${from}->${to}`);
+      const ok = interaction.tapSquare(to);
+      if (isMiss(from, ok)) {
+        missUntil = timestamp + MISS_FLASH_MS;
+        log(`hand drop miss ${from}->${to}`);
+      } else {
+        log(`hand drop ${from}->${to}`);
+      }
     } else if (action === 'release-same' && from) {
       log(`hand release-same ${from}`);
     } else if (action === 'dwell' && to) {
       const piece = interaction.pieceAt?.(to);
       const beforeSel = interaction.selectedSquare;
       const ok = piece ? interaction.tapPiece(to) : interaction.tapSquare(to);
-      if (!beforeSel && !ok) {
+      if (isMiss(beforeSel, ok)) {
         missUntil = timestamp + MISS_FLASH_MS;
         log(`hand dwell miss ${to}`);
       } else {
@@ -121,6 +138,7 @@ export function createHandMode({
     pointer.reset();
     holdingDropout = false;
     lastHandAt = -Infinity;
+    lastPinchDownAt = -Infinity;
     lastSurfaceHitAt = -Infinity;
     lastSquare = null;
     lastSurfaceHit = false;
@@ -141,15 +159,16 @@ export function createHandMode({
     holdingDropout = false;
     lastGesture = hand.gesture ?? '';
 
-    const ratio = pinchRatio(hand.landmarks);
+    const ratio = pinchRatio(hand.landmarks, { aspect: lastFrameAspect });
     lastRatio = ratio;
     const pinchingNow = pointer.pinching;
     const point = pointerPoint(hand.landmarks, { pinching: pinchingNow });
     if (!point) return;
 
-    // Dampen smoothing while fingers are converging into a pinch so the cursor
-    // doesn't leap off the target square right as pinch-down fires.
-    const closingPinch = !pinchingNow && ratio < pointer.pinchEnter * 1.28;
+    // Dampen smoothing while fingers converge into a pinch and right after pinch-down
+    // so the tip-to-midpoint shift doesn't snap the cursor off the target square.
+    const closingPinch = (!pinchingNow && ratio < pointer.pinchEnter * 1.28)
+      || (timestamp - lastPinchDownAt < PINCH_STABILIZE_MS);
     const smoothed = pointer.smoothPoint(point.x, point.y, {
       maxAlpha: closingPinch ? 0.28 : 0.68
     });
@@ -187,8 +206,14 @@ export function createHandMode({
       });
     } else {
       lastSurfaceHit = false;
-      const inSurfaceGrace = timestamp - lastSurfaceHitAt <= SURFACE_GRACE_MS;
-      const keepGrabAlive = pointer.grabbing;
+      const offBoardMs = timestamp - lastSurfaceHitAt;
+      const inSurfaceGrace = offBoardMs <= SURFACE_GRACE_MS;
+      const keepGrabAlive = pointer.grabbing && offBoardMs <= GRAB_OFF_BOARD_GRACE_MS;
+      if (pointer.grabbing && !keepGrabAlive) {
+        // Cancel stale grabs when the hand leaves the board for too long so opening
+        // fingers in mid-air cannot drop a piece onto the last square crossed.
+        pointer.cancelGrab();
+      }
       const effectiveSquare = inSurfaceGrace || keepGrabAlive ? lastSquare : null;
 
       result = pointer.update({
@@ -384,6 +409,7 @@ export function createHandMode({
 
     captureErrors = 0;
     sawCameraFrame = true;
+    lastFrameAspect = frameData.height > 0 ? frameData.width / frameData.height : 1;
     lastDetect = ts;
     detector.detect(frameData, ts);
   });

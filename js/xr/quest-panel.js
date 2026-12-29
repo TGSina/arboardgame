@@ -267,10 +267,11 @@ export function createQuestPanel({
           : modal.detail;
       ctx.fillText(sub, WIDTH / 2, 170, WIDTH - 64);
     } else if (helpExpanded) {
+      const guideShift = selectedPiece ? 14 : 0;
       ctx.textAlign = rtl ? 'right' : 'left';
       ctx.font = `700 20px ${FONT}`;
       ctx.fillStyle = '#ffc23d';
-      ctx.fillText(L('راهنمای دسته', 'Controller Guide'), rtl ? WIDTH - 32 : 32, 114);
+      ctx.fillText(L('راهنمای دسته', 'Controller Guide'), rtl ? WIDTH - 32 : 32, 114 + guideShift);
 
       const lines = [
         [L('ماشه (Trigger)', 'Trigger'), L('گذاشتن صفحه — انتخاب مهره و خانه مقصد', 'Place board · Select piece & move square')],
@@ -279,7 +280,7 @@ export function createQuestPanel({
         [L('آنالوگ چپ / کلیک', 'Left Stick / Click'), L('جابه‌جایی صفحه — کلیک آنالوگ برای بازنشانی', 'Slide board · Click Stick to Reset Transform')],
         ['X / Y / B', L('جای‌گذاری مجدد — تسلیم — لغو انتخاب یا راهنما', 'Re-place · Resign · Clear selection or Hide help')]
       ];
-      let y = 148;
+      let y = 148 + guideShift;
       for (const [key, desc] of lines) {
         ctx.fillStyle = '#ffc23d';
         ctx.font = `700 18px ${FONT}`;

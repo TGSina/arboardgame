@@ -3,7 +3,6 @@
 // Zero DOM/THREE dependencies.
 import { handScale } from './hand-gesture.js';
 
-const dist2D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const hasZ = (p) => Number.isFinite(p?.z);
 
 export const DEFAULT_PINCH_ENTER = 0.45;
@@ -15,7 +14,7 @@ export const DROPOUT_HOLD_MS = 450;
  * Uses 3D distance when all reference landmarks supply finite z coordinates
  * to reduce 2D foreshortening bias, falling back cleanly to 2D otherwise.
  */
-export function pinchRatio(landmarks) {
+export function pinchRatio(landmarks, { aspect = 1 } = {}) {
   if (!Array.isArray(landmarks) || landmarks.length < 21) return Infinity;
   const wrist = landmarks[0];
   const middleMcp = landmarks[9];
@@ -25,20 +24,28 @@ export function pinchRatio(landmarks) {
       || !Number.isFinite(index.x) || !Number.isFinite(index.y)) {
     return Infinity;
   }
-  if (wrist && middleMcp && hasZ(wrist) && hasZ(middleMcp) && hasZ(thumb) && hasZ(index)) {
+  const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
+  const hasRef = wrist && middleMcp && Number.isFinite(wrist.x) && Number.isFinite(wrist.y)
+    && Number.isFinite(middleMcp.x) && Number.isFinite(middleMcp.y);
+  if (hasRef && hasZ(wrist) && hasZ(middleMcp) && hasZ(thumb) && hasZ(index)) {
+    // MediaPipe normalizes x/z by image width and y by image height; multiply x/z by aspect
+    // so portrait camera frames do not skew 3D pinch ratios.
     const scale3D = Math.max(1e-6, Math.hypot(
-      wrist.x - middleMcp.x,
+      (wrist.x - middleMcp.x) * safeAspect,
       wrist.y - middleMcp.y,
-      wrist.z - middleMcp.z
+      (wrist.z - middleMcp.z) * safeAspect
     ));
     const dist3D = Math.hypot(
-      thumb.x - index.x,
+      (thumb.x - index.x) * safeAspect,
       thumb.y - index.y,
-      thumb.z - index.z
+      (thumb.z - index.z) * safeAspect
     );
     return dist3D / scale3D;
   }
-  return dist2D(thumb, index) / handScale(landmarks);
+  const scale2D = hasRef
+    ? Math.max(1e-6, Math.hypot((wrist.x - middleMcp.x) * safeAspect, wrist.y - middleMcp.y))
+    : handScale(landmarks);
+  return Math.hypot((thumb.x - index.x) * safeAspect, thumb.y - index.y) / scale2D;
 }
 
 /**
@@ -162,6 +169,13 @@ export function createHandPointer({
     grabbing = false;
     grabSquare = null;
     lastStableGrabSquare = null;
+  }
+
+  /** Re-arms a pinch-down edge that arrived while an animation was busy. */
+  function deferPinchDown() {
+    if (!pinching || grabbing) return;
+    pendingPinchDown = true;
+    cooldownUntil = 0;
   }
 
   function clearDwell() {
@@ -305,6 +319,7 @@ export function createHandPointer({
     update,
     beginGrab,
     cancelGrab,
+    deferPinchDown,
     reset,
     pinchEnter,
     pinchExit,

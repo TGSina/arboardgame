@@ -142,7 +142,7 @@ test('HUD selected-piece readout and promotion dialog follow locale switches', (
   }
 });
 
-test('Quest panel draws selected piece text when a piece is selected', () => {
+test('Quest panel draws selected piece text without overlapping the Controller Guide heading', () => {
   const drawn = [];
   const previous = globalThis.document;
   globalThis.document = {
@@ -154,7 +154,7 @@ test('Quest panel draws selected piece text when a piece is selected', () => {
         textAlign: '', textBaseline: '',
         clearRect() {}, beginPath() {}, roundRect() {}, rect() {},
         fill() {}, stroke() {},
-        fillText(text) { drawn.push(text); }
+        fillText(text, _x, y) { drawn.push({ text, y }); }
       })
     })
   };
@@ -167,7 +167,12 @@ test('Quest panel draws selected piece text when a piece is selected', () => {
       boardRoot: new THREE.Group(),
       currentPhase: 'playing'
     });
-    assert.ok(drawn.includes('Selected: Black Knight (b8)'));
+    const selDraw = drawn.find((d) => d.text === 'Selected: Black Knight (b8)');
+    const guideDraw = drawn.find((d) => d.text === 'Controller Guide');
+    assert.ok(selDraw, 'expected selected piece label to be drawn');
+    assert.ok(guideDraw, 'expected Controller Guide heading to be drawn');
+    // Selected strip occupies y=84..110; 20px Controller Guide heading needs top >= 114 (center >= 124).
+    assert.ok(guideDraw.y >= 124, `expected guide heading y >= 124, got ${guideDraw.y}`);
   } finally {
     setLocale('en', { persist: false });
     if (previous === undefined) delete globalThis.document;

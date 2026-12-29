@@ -40,9 +40,25 @@ test('curved O-pinch classifies as pinch and isPointingPose allows relaxed thumb
   assert.equal(isPointingPose({ gesture: '2-fingers', pinch: false, fingers: { thumb: true, index: true, middle: false, ring: false, pinky: false } }), true);
   assert.equal(isPointingPose({ gesture: 'victory', pinch: false, fingers: { thumb: false, index: true, middle: true, ring: false, pinky: false } }), false);
   assert.equal(isPointingPose({ gesture: 'open-palm', pinch: false, fingers: { thumb: true, index: true, middle: true, ring: true, pinky: true } }), false);
+
+  // Realistic closed fist where thumb folds across curled index tip must NOT classify as pinch.
+  const tightFist = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.65 }));
+  tightFist[0] = { x: 0.50, y: 0.90 };
+  tightFist[5] = { x: 0.44, y: 0.70 };
+  tightFist[9] = { x: 0.50, y: 0.70 };
+  tightFist[6] = { x: 0.44, y: 0.64 };
+  tightFist[7] = { x: 0.45, y: 0.69 };
+  tightFist[8] = { x: 0.46, y: 0.73 };
+  tightFist[3] = { x: 0.44, y: 0.73 };
+  tightFist[4] = { x: 0.47, y: 0.73 };
+  tightFist[10] = { x: 0.50, y: 0.63 }; tightFist[12] = { x: 0.50, y: 0.74 };
+  tightFist[14] = { x: 0.56, y: 0.65 }; tightFist[16] = { x: 0.55, y: 0.75 };
+  tightFist[18] = { x: 0.62, y: 0.68 }; tightFist[20] = { x: 0.60, y: 0.77 };
+  assert.equal(classifyHand(tightFist).pinch, false);
+  assert.notEqual(classifyHand(tightFist).gesture, 'pinch');
 });
 
-test('pinchRatio uses 3D distance when z coordinates exist to resist foreshortening', () => {
+test('pinchRatio uses 3D distance when z coordinates exist and supports aspect correction', () => {
   const lm = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.7, z: 0 }));
   lm[0] = { x: 0.5, y: 0.9, z: 0 };
   lm[9] = { x: 0.5, y: 0.5, z: 0 }; // scale = 0.4
@@ -50,6 +66,8 @@ test('pinchRatio uses 3D distance when z coordinates exist to resist foreshorten
   lm[4] = { x: 0.45, y: 0.4, z: 0 };
   lm[8] = { x: 0.45, y: 0.4, z: -0.30 };
   assert.ok(Math.abs(pinchRatio(lm) - 0.75) < 1e-6);
+  // On a 1:2 portrait frame (aspect = 0.5), width-normalized z scales down by 0.5 relative to y
+  assert.ok(Math.abs(pinchRatio(lm, { aspect: 0.5 }) - 0.375) < 1e-6);
 
   // Without z, falls back to 2D distance (0)
   const lm2D = lm.map(({ x, y }) => ({ x, y }));
@@ -109,6 +127,15 @@ test('hand pointer fixes pinch-before-hover deadlock, dwell grace, release-same 
   p.smoothPoint(0.5, 0.5);
   const damped = p.smoothPoint(0.6, 0.5, { maxAlpha: 0.25 });
   assert.ok(damped.x < 0.53);
+
+  // deferPinchDown re-arms a pinch-down edge skipped while animator.busy
+  p.reset();
+  r = p.update({ square: 'd2', pinchValue: 0.25, timestamp: 3000 });
+  assert.equal(r.action, 'pinch-down');
+  p.deferPinchDown();
+  r = p.update({ square: 'd2', pinchValue: 0.25, timestamp: 3040 });
+  assert.equal(r.action, 'pinch-down');
+  assert.equal(r.to, 'd2');
 });
 
 test('HandCursor shows coral miss color when miss is true', () => {
@@ -221,9 +248,12 @@ test('quest-hands normalizes pinch thresholds, holds through brief joint dropout
   joints = { wrist: { x: 0, y: 0.3, z: 0.5 } };
   qh.update(250, frame, {});
   assert.equal(qh.getSelectionTelemetry().holdingDropout, true);
-  // After > 450ms missing, dropout hold clears
+  // After > 450ms missing, dropout hold clears and resets panel pinch + surface telemetry
   qh.update(700, frame, {});
   assert.equal(qh.getSelectionTelemetry().holdingDropout, false);
+  assert.equal(qh.getSelectionTelemetry().surfaceHit, false);
+  assert.equal(qh.getSelectionTelemetry().dwellProgress, 0);
+  assert.equal(qh.hands[0].prevPanelPinch, false);
 });
 
 test('gaze-mode clears panel button hover when gaze leaves the button', () => {
@@ -257,6 +287,12 @@ test('gaze-mode clears panel button hover when gaze leaves the button', () => {
   hit = null;
   gaze.update(30);
   assert.deepEqual(calls, ['hand:toggle', null]);
+
+  // reset() also clears panel hover owned by gaze (prevents stuck hover on questHands connect)
+  hit = { buttonId: 'help:toggle' };
+  gaze.update(50);
+  gaze.reset();
+  assert.deepEqual(calls, ['hand:toggle', null, 'help:toggle', null]);
 });
 
 test('debug-hud renders selection telemetry when available', () => {

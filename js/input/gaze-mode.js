@@ -43,7 +43,10 @@ export function createGazeMode({
 
   function reset() {
     pointer.reset();
-    lastPanelButton = null;
+    if (lastPanelButton !== null) {
+      lastPanelButton = null;
+      questPanel?.setHoveredButton(null);
+    }
     panelDwellStart = 0;
     syncReticle(false);
     handCursor?.hide();

@@ -120,10 +120,12 @@ export function classifyHand(landmarks) {
   const scale = handScale(landmarks);
   const pinchDistance = distance(landmarks[4], landmarks[8]) / scale;
   const othersOpen = fingers.middle || fingers.ring || fingers.pinky;
-  const indexAwayFromWrist = distance(landmarks[8], landmarks[0]) > 0.72 * scale;
+  // Compare index tip against its own knuckle (MCP) rather than a fraction of palm scale
+  // so closed fists (where the curled tip still sits ~0.8x scale from the wrist) stay 'fist'.
+  const indexPastMcp = distance(landmarks[8], landmarks[0]) > distance(landmarks[5], landmarks[0]) * 1.12;
   const pinch = pinchDistance < 0.42 && (
     (fingers.thumb && fingers.index)
-    || (pinchDistance < 0.36 && (othersOpen || indexAwayFromWrist))
+    || (pinchDistance < 0.36 && (othersOpen || indexPastMcp))
   );
   const extended = [fingers.thumb, fingers.index, fingers.middle, fingers.ring, fingers.pinky];
   const fingersUp = extended.filter(Boolean).length;
