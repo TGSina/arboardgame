@@ -2,6 +2,8 @@
 
 This document compares our current repository (`ARBoardGame`, an AR Chess prototype on `main`) against **3miz** (`3miz_platform/3miz-platform-zip`) across code architecture, tech stack, UI/UX, themes, 3D assets, pieces, input, audio, and protocol readiness.
 
+> **Baseline note:** Sections 3–4 document the original `main` prototype baseline prior to P0–P4 compatibility commits on branch `3miz-platform-compatible`.
+
 ---
 
 ## 1. High-Level Summary Matrix

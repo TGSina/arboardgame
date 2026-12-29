@@ -9,7 +9,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 
 ## 0. Working Rules
 
-1. **Zero logic regression:** `npm test` (111 tests passing as of 2026-12-29) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
+1. **Zero logic regression:** `npm test` (112 tests passing as of 2026-12-29) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
 2. **Pure rules stay pure:** `js/core/game.js` and `js/core/squares.js` remain free of DOM, Three.js, and WebXR imports.
 3. **No mandatory build step in standalone mode:** Continue supporting direct ES modules in `index.html` while keeping a clean entry/bundle structure compatible with `templates/game-bundle` (`game.json`, `manifest.json`, Vite/rollup packager if deployed to 3miz).
 4. **3miz Design Fidelity:**

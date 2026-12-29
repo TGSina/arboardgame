@@ -59,7 +59,7 @@ ar-test.html?overlay=1&aa=1
 
 Board mode is not a query option. Once the board is placed, use **Edit** to enable one-finger translation and two-finger translation, scale, and rotation; use **Play** to return to chess taps and pinch-to-scale. **Reset transform** restores the board's placement-relative position, facing, and scale without changing the AR anchor.
 
-## Hand test (`?hands=1`)
+## Hand control (`?hands=1`)
 
-When the hand test is enabled, a small chip at the bottom of the AR view shows its state and a cyan skeleton is drawn over the detected hand. It deliberately has no connection to chess selection or movement. If the browser does not grant `camera-access`, the chip says so and the normal game continues unchanged. The optional `handgpu=1` flag changes only the MediaPipe delegate.
+When hand control is enabled, a small chip shows detection status and a softened skeleton is drawn over the detected hand. On Android Chrome (`camera-access`) and Meta Quest 3 (native `XRHand`), pinching grabs/selects pieces and pointing dwells (~0.8 s) to select or move while touch/controllers stay active. If the browser does not grant `camera-access`, the chip says so and the normal game continues unchanged. The optional `handgpu=1` flag changes only the MediaPipe delegate.
 
