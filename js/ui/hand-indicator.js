@@ -19,7 +19,7 @@ export function formatHandDetail(hand) {
   const side = rawSide
     ? L(rawSide === 'left' ? 'دست چپ' : 'دست راست', `${rawSide} hand`)
     : '';
-  return [gestureLabel(hand.label), fingers, side].filter(Boolean).join(' · ');
+  return [gestureLabel(hand.label), fingers, side].filter(Boolean).join(' — ');
 }
 
 /**
@@ -53,6 +53,7 @@ export function createHandIndicator({
   let cssWidth = 0;
   let cssHeight = 0;
   let lostReported = false;
+  let playing = false;
 
   function setStatus(state, nextTitle, nextDetail) {
     chip.dataset.state = state;
@@ -126,9 +127,10 @@ export function createHandIndicator({
       8,
       Math.hypot((current[0].x - current[9].x) * W, (current[0].y - current[9].y) * H)
     );
-    const lineWidth = Math.min(9, Math.max(3, scale * 0.09));
+    const lineWidth = Math.min(playing ? 5.5 : 9, Math.max(playing ? 2 : 3, scale * (playing ? 0.055 : 0.09)));
     context.lineCap = 'round';
     context.lineJoin = 'round';
+    context.globalAlpha = playing ? 0.62 : 1;
 
     const strokeSkeleton = () => {
       context.beginPath();
@@ -174,6 +176,7 @@ export function createHandIndicator({
     context.stroke();
 
     context.shadowBlur = 0;
+    context.globalAlpha = 1;
   }
 
   function tick(now = performance.now()) {
@@ -243,6 +246,10 @@ export function createHandIndicator({
     setReady: () => setStatus('ready', L('تشخیص دست', 'Hand test'), L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera')),
     setUnavailable: (message) => setStatus('unavailable', L('تشخیص دست در دسترس نیست', 'Hand test unavailable'), message),
     setError: (message) => setStatus('error', L('خطا در تشخیص دست', 'Hand test failed'), message),
+    setPlaying: (on) => {
+      playing = Boolean(on);
+      canvas.classList?.toggle?.('is-playing', playing);
+    },
     get visible() { return visible; }
   };
 }

@@ -73,7 +73,7 @@ test('Persian translations cover status, dialogs, HUD, AR support, and hand deta
     const support = await checkARSupport({ isSecureContext: true, xr: { isSessionSupported: async () => true } });
     assert.match(support.title, /واقعیت افزوده/);
 
-    assert.equal(formatHandDetail({ label: 'Open palm', fingersUp: 5, handedness: 'Right' }), 'کف باز · ۵ انگشت · دست راست');
+    assert.equal(formatHandDetail({ label: 'Open palm', fingersUp: 5, handedness: 'Right' }), 'کف باز — ۵ انگشت — دست راست');
   } finally {
     setLocale('en', { persist: false });
   }

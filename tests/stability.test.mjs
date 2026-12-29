@@ -65,7 +65,7 @@ test('WebXR availability diagnostics cover fallback and supported states', async
   assert.equal(supported.code, 'supported');
 });
 
-test('board scene skips steady-state shadow updates and refreshes on moves, scale, and matrix changes', () => {
+test('board scene skips steady-state and rigid-translation shadow updates, refreshing on moves, animations, and scale', () => {
   withStubDocument(() => {
     const game = new Game();
     const content = createBoardScene({ game, shadowMapSize: 512, outlines: false });
@@ -82,8 +82,8 @@ test('board scene skips steady-state shadow updates and refreshes on moves, scal
     assert.equal(content.consumeShadowDirty(true), true);
     assert.equal(content.consumeShadowDirty(false), false);
 
+    // sun is a child of boardRoot, so anchor jitter / rigid translation must not trigger shadow re-renders.
     content.boardRoot.position.x = 0.25;
-    assert.equal(content.consumeShadowDirty(false), true);
     assert.equal(content.consumeShadowDirty(false), false);
 
     content.setBoardScale(1.4);

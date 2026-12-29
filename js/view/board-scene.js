@@ -22,8 +22,7 @@ export function createBoardScene({
   let activeBoard = board.group;
   let hasModelBoard = false;
   let shadowDirty = true;
-  const lastShadowMatrix = new Float32Array(16);
-  let hasLastShadowMatrix = false;
+  let lastShadowScale = null;
 
   function markShadowDirty() {
     shadowDirty = true;
@@ -34,22 +33,12 @@ export function createBoardScene({
       shadowDirty = false;
       return false;
     }
-    boardRoot.updateWorldMatrix(true, false);
-    const current = boardRoot.matrixWorld.elements;
-    let moved = !hasLastShadowMatrix;
-    if (!moved) {
-      for (let i = 0; i < 16; i++) {
-        if (Math.abs(current[i] - lastShadowMatrix[i]) > 1e-5) {
-          moved = true;
-          break;
-        }
-      }
-    }
-    if (moved) {
-      lastShadowMatrix.set(current);
-      hasLastShadowMatrix = true;
-    }
-    const dirty = shadowDirty || animating || moved;
+    // sun and sun.target are children of boardRoot, so rigid anchor jitter or translation
+    // does not change shadow projection; only scale, animations, moves, or swaps do.
+    const currentScale = boardRoot.scale.x;
+    const scaled = lastShadowScale === null || Math.abs(currentScale - lastShadowScale) > 1e-4;
+    if (scaled) lastShadowScale = currentScale;
+    const dirty = shadowDirty || animating || scaled;
     shadowDirty = false;
     return dirty;
   }

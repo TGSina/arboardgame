@@ -88,8 +88,8 @@ test('every connection references an existing landmark', () => {
 test('the visible chip detail names the gesture, finger count, and hand', () => {
   assert.equal(
     formatHandDetail({ label: 'Open palm', fingersUp: 5, handedness: 'Left' }),
-    'Open palm · 5 fingers · left hand'
+    'Open palm — 5 fingers — left hand'
   );
   assert.equal(formatHandDetail({ label: 'Fist', fingersUp: 0, handedness: 'Right' }),
-    'Fist · 0 fingers · right hand');
+    'Fist — 0 fingers — right hand');
 });
