@@ -232,7 +232,7 @@ export function createQuestPanel({
     ctx.textAlign = rtl ? 'right' : 'left';
     ctx.textBaseline = 'middle';
     const headerMaxW = onToggleHands ? WIDTH - 248 : WIDTH - 72;
-    ctx.fillText(L('متا کوئست ۳ · شطرنج AR', 'META QUEST 3 · AR CHESS'), rtl ? WIDTH - 36 : 36, 36, headerMaxW);
+    ctx.fillText(L('متا کوئست ۳ — شطرنج AR', 'META QUEST 3 · AR CHESS'), rtl ? WIDTH - 36 : 36, 36, headerMaxW);
 
     ctx.fillStyle = '#f6ecdc';
     ctx.font = `600 21px ${FONT}`;
@@ -273,11 +273,11 @@ export function createQuestPanel({
       ctx.fillText(L('راهنمای دسته', 'Controller Guide'), rtl ? WIDTH - 32 : 32, 114);
 
       const lines = [
-        [L('ماشه (Trigger)', 'Trigger'), L('گذاشتن صفحه · انتخاب مهره و خانه مقصد', 'Place board · Select piece & move square')],
+        [L('ماشه (Trigger)', 'Trigger'), L('گذاشتن صفحه — انتخاب مهره و خانه مقصد', 'Place board · Select piece & move square')],
         [L('گریپ (نگه‌داشتن)', 'Grip (hold)'), L('کشیدن افقی صفحه روی میز', 'Drag board horizontally across table')],
-        [L('آنالوگ راست', 'Right Stick'), L('چرخش (چپ/راست) · اندازه (بالا/پایین)', 'Rotate (Left/Right) · Scale (Up/Down)')],
-        [L('آنالوگ چپ / کلیک', 'Left Stick / Click'), L('جابه‌جایی صفحه · کلیک آنالوگ برای بازنشانی', 'Slide board · Click Stick to Reset Transform')],
-        ['X / Y / B', L('جای‌گذاری مجدد · تسلیم · لغو انتخاب یا راهنما', 'Re-place · Resign · Clear selection or Hide help')]
+        [L('آنالوگ راست', 'Right Stick'), L('چرخش (چپ/راست) — اندازه (بالا/پایین)', 'Rotate (Left/Right) · Scale (Up/Down)')],
+        [L('آنالوگ چپ / کلیک', 'Left Stick / Click'), L('جابه‌جایی صفحه — کلیک آنالوگ برای بازنشانی', 'Slide board · Click Stick to Reset Transform')],
+        ['X / Y / B', L('جای‌گذاری مجدد — تسلیم — لغو انتخاب یا راهنما', 'Re-place · Resign · Clear selection or Hide help')]
       ];
       let y = 148;
       for (const [key, desc] of lines) {

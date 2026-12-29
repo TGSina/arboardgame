@@ -166,16 +166,33 @@ export function resolveTheme(id) {
   return THEMES[id] ?? THEMES[DEFAULT_THEME];
 }
 
+function normalizeTokenKey(key) {
+  if (!key) return null;
+  if (key.startsWith('--')) return key;
+  const camel = key.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+  return CSS_VARS[camel] ?? CSS_VARS[key] ?? null;
+}
+
 export function applyTheme(themeOrId, root = globalThis.document?.documentElement) {
+  const isObj = typeof themeOrId === 'object' && themeOrId !== null;
+  const baseId = typeof themeOrId === 'string'
+    ? resolveTheme(themeOrId).id
+    : typeof themeOrId?.id === 'string' && THEMES[themeOrId.id]
+      ? themeOrId.id
+      : null;
   const tokens = typeof themeOrId === 'string'
     ? resolveTheme(themeOrId).css
-    : themeOrId?.css ?? themeOrId;
+    : isObj
+      ? themeOrId.css ?? themeOrId
+      : null;
   if (!root?.style || !tokens) return tokens;
-  for (const [key, cssVar] of Object.entries(CSS_VARS)) {
-    if (tokens[key]) root.style.setProperty(cssVar, tokens[key]);
+  for (const [key, value] of Object.entries(tokens)) {
+    if (!value || typeof value !== 'string') continue;
+    const cssVar = normalizeTokenKey(key);
+    if (cssVar) root.style.setProperty(cssVar, value);
   }
-  if (typeof themeOrId === 'string' && root.dataset) {
-    root.dataset.theme = resolveTheme(themeOrId).id;
+  if (baseId && root.dataset) {
+    root.dataset.theme = baseId;
   }
   return tokens;
 }

@@ -41,6 +41,10 @@
       </div>
       <div id="selected-piece" hidden aria-live="polite" aria-atomic="true"></div>
       <div id="status"></div>
+      <div id="coach-tip" hidden role="status" aria-live="polite">
+        <span id="coach-text"></span>
+        <button id="coach-next" type="button"></button>
+      </div>
       <pre id="hud"></pre>
     </div>
     <div id="controls">
@@ -83,6 +87,7 @@
       <div class="game-panel">
         <h2 id="game-title"></h2>
         <p id="game-message"></p>
+        <div id="game-end-slots" class="game-end-slots" hidden></div>
         <div class="game-actions">
           <button id="game-primary" type="button"></button>
           <button id="game-secondary" type="button"></button>

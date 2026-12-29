@@ -384,6 +384,33 @@ body.ar-active #landing { display: none; }
   box-shadow: 0 0 0 2px rgba(211, 59, 59, .45), 0 3px 0 var(--plate-ink);
 }
 
+#coach-tip {
+  margin-top: 8px;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  font-size: 12.5px;
+  font-weight: var(--w-label);
+  line-height: 1.5;
+}
+#coach-tip button {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: var(--w-title);
+}
+
 #hud {
   margin: 8px 0 0;
   padding: 8px 10px;
@@ -564,6 +591,23 @@ body.ar-active #landing { display: none; }
   line-height: 1.7;
   color: var(--ink-2);
 }
+.game-end-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.game-end-slots button {
+  min-width: 0;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: var(--plate);
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: var(--w-label);
+  box-shadow: 0 2px 0 var(--ink);
+}
 .game-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .game-actions button {
   min-width: 0 !important;
@@ -728,7 +772,7 @@ body.ar-active #landing { display: none; }
   bottom: -18px;
   margin: 14px -20px -18px;
   padding: 14px 20px calc(14px + var(--sab));
-  background: linear-gradient(rgba(255, 246, 228, 0), var(--paper) 42%);
+  background: linear-gradient(to bottom, transparent, var(--paper) 42%);
   display: flex;
   justify-content: center;
 }

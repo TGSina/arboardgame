@@ -76,6 +76,19 @@ export function L(fa, en) {
 /** Isolates a left-to-right token inside RTL prose (e.g., algebraic notation, SAN, numbers with sign). */
 export const isolateLtr = (text) => `\u2066${text}\u2069`;
 
+/** Wraps an untrusted/dynamic token in Unicode First-Strong Isolate marks (`\u2068...\u2069`). */
+export const isolate = (text) => `\u2068${String(text ?? '')}\u2069`;
+
+/** Strips control/bidi override characters, collapses whitespace, and trims a display name. */
+export function cleanName(raw, maxLen = 40) {
+  const cleaned = String(raw ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned.length > maxLen ? cleaned.slice(0, maxLen).trim() : cleaned;
+}
+
 /** Formats digits into Persian numerals when locale === 'fa'. */
 export function num(value) {
   const str = String(value).replace(/-/g, '−');
@@ -166,9 +179,9 @@ export function statusSentence(status, san) {
     const reason = DRAW_STATUS_LABELS[status.reason]?.[currentLocale] ?? L('تساوی', 'draw');
     return L(`تساوی: ${reason}.`, `Draw: ${reason}.`);
   }
-  const sanPart = san ? ` · ${isolateLtr(san)}` : '';
   if (currentLocale === 'fa') {
     const check = status.state === 'check' ? ' — کیش' : '';
+    const sanPart = san ? ` — ${isolateLtr(san)}` : '';
     return `نوبت ${sideLabel(status.turn)}${check}${sanPart}`;
   }
   return `${sideLabel(status.turn)} to move${status.state === 'check' ? ' - check' : ''}${san ? ` · ${san}` : ''}.`;
@@ -222,11 +235,17 @@ export function drawReasonText(reason) {
 
 const GESTURE_LABELS = {
   'open palm': { fa: 'کف باز', en: 'Open palm' },
+  'open hand': { fa: 'کف باز', en: 'Open hand' },
   fist: { fa: 'مشت', en: 'Fist' },
   point: { fa: 'اشاره', en: 'Point' },
+  pointing: { fa: 'اشاره', en: 'Pointing' },
   victory: { fa: 'پیروزی', en: 'Victory' },
   pinch: { fa: 'نیشگون', en: 'Pinch' },
   'thumb up': { fa: 'لایک', en: 'Thumb up' },
+  'one finger': { fa: 'یک انگشت', en: 'One finger' },
+  'two fingers': { fa: 'دو انگشت', en: 'Two fingers' },
+  'three fingers': { fa: 'سه انگشت', en: 'Three fingers' },
+  'four fingers': { fa: 'چهار انگشت', en: 'Four fingers' },
   hand: { fa: 'دست', en: 'Hand' }
 };
 

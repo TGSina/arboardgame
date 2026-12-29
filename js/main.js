@@ -19,6 +19,7 @@ import { ChessModelLoader } from './view/model-loader.js';
 import { createHud } from './ui/hud.js';
 import { createPromotionDialog } from './ui/promotion.js';
 import { createGameDialog } from './ui/game-dialog.js';
+import { createCoach } from './ui/coach.js';
 import { createSoundEffects } from './ui/sound-effects.js';
 import { createDebug, createBoardDebug } from './debug/debug.js';
 import { createDebugHud } from './debug/debug-hud.js';
@@ -52,7 +53,8 @@ const el = {
   btnHand: $('btn-hand'), btnRules: $('btn-rules'), btnSound: $('btn-sound'), btnSettings: $('btn-settings'),
   zoomIn: $('btn-zoom-in'), zoomOut: $('btn-zoom-out'), promotion: $('promotion-dialog'),
   gameDialog: $('game-dialog'), gameTitle: $('game-title'), gameMessage: $('game-message'),
-  gamePrimary: $('game-primary'), gameSecondary: $('game-secondary'),
+  gameEndSlots: $('game-end-slots'), gamePrimary: $('game-primary'), gameSecondary: $('game-secondary'),
+  coachTip: $('coach-tip'), coachText: $('coach-text'), coachNext: $('coach-next'),
   infoSheet: $('info-sheet'), sheetTitle: $('sheet-title'), sheetBody: $('sheet-body'), sheetClose: $('sheet-close'),
   handCanvas: $('hand-layer'), gazeReticle: $('gaze-reticle'), handChip: $('hand-chip'), handIcon: $('hand-icon'),
   handTitle: $('hand-title'), handDetail: $('hand-detail')
@@ -189,6 +191,7 @@ const placement = createPlacement({
         'گوشی را به‌آرامی روی سطح صاف حرکت دهید. وقتی شبکه ظاهر شد برای گذاشتن صفحه ضربه بزنید. با دو انگشت اندازه را تغییر دهید.',
         'Scan a flat surface (move the phone slowly). Tap when the grid sits where you want the board. Pinch to resize.'
       ));
+      coach?.showPlaceTip();
     },
     onPlaced() {
       el.reset.hidden = false;
@@ -196,6 +199,7 @@ const placement = createPlacement({
       handMode?.indicator?.setPlaying?.(true);
       questPanel?.setPhase('playing', game.status().over);
       updateGameStatus(game.status());
+      coach?.showMoveTip();
       if (game.status().over) {
         sound.play('game-over');
         if (FLAGS.quest) questPanel.showResult(game.status());
@@ -227,12 +231,19 @@ const debugHud = createDebugHud({
         : null
   )
 });
+const coach = createCoach({
+  element: el.coachTip,
+  textEl: el.coachText,
+  nextBtn: el.coachNext,
+  settings
+});
 const gameDialog = createGameDialog({
   element: el.gameDialog,
   title: el.gameTitle,
   message: el.gameMessage,
   primary: el.gamePrimary,
   secondary: el.gameSecondary,
+  endSlotsEl: el.gameEndSlots,
   onNewGame: startNewGame,
   onResign: resignGame
 });
@@ -626,6 +637,7 @@ onLocaleChange((nextLocale) => {
   hud.refreshLocale();
   promotionDialog.refreshLocale();
   gameDialog.refreshLocale();
+  coach.refreshLocale();
   questPanel?.refreshLocale();
   sheet.refresh();
   if (placement.state.phase === 'playing') {

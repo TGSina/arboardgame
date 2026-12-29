@@ -26,6 +26,7 @@ export function createSettingsStore({ initial = {}, persist = true } = {}) {
     outlines: true,
     reducedMotion: prefersReducedMotion(),
     rulesSeen: false,
+    coachSeen: false,
     handMode: false,
     gazeMode: false
   };
