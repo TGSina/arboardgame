@@ -1,0 +1,86 @@
+{
+  "manifest_version": 1,
+  "game_id": "ar-chess-draft",
+  "version": "0.1.0",
+  "protocol": "socketio",
+  "protocol_version": 1,
+  "title": {
+    "fa": "شطرنج واقعیت افزوده (پیش‌نویس)",
+    "en": "AR Chess (Draft)"
+  },
+  "description": {
+    "fa": "پیش‌نویس شطرنج سه‌بعدی و واقعیت افزوده برای آزمایش سازگاری کلاینت با قرارداد ۴۳ پلتفرم ۳میز.",
+    "en": "Draft 3D & AR chess descriptor for local Contract 43 client compatibility validation (pending 3miz team sign-off)."
+  },
+  "aliases": ["chess", "ar chess", "shatranj", "شطرنج"],
+  "players": {
+    "min": 2,
+    "max": 2
+  },
+  "observers": {
+    "allowed": true,
+    "max": 50,
+    "commands": [],
+    "omniscient_broadcast_delay_ms": null
+  },
+  "estimated_duration_min": 20,
+  "turn_based": true,
+  "rated": false,
+  "bots": {
+    "supported": false,
+    "levels": []
+  },
+  "fog_of_war": false,
+  "deterministic": true,
+  "encoding": "json",
+  "modes": [
+    {
+      "id": "classic",
+      "title": {
+        "fa": "کلاسیک",
+        "en": "Classic"
+      },
+      "default": true
+    }
+  ],
+  "options": [
+    {
+      "id": "turn_ms",
+      "type": "int",
+      "min": 10000,
+      "max": 120000,
+      "step": 5000,
+      "default": 60000,
+      "title": {
+        "fa": "زمان هر نوبت",
+        "en": "Turn time"
+      },
+      "rated_safe": true
+    }
+  ],
+  "cosmetic_slots": [],
+  "stats": [],
+  "achievements": [],
+  "client": {
+    "entry": "https://g.3miz.ir/ar-chess-draft/0.1.0/index.html",
+    "integrity": "sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "aspect": "1:1",
+    "min_width_px": 320,
+    "supports_portrait": true
+  },
+  "server": {
+    "image": "registry.3miz.ir/games/ar-chess-draft:0.1.0",
+    "max_tables_per_instance": 200,
+    "checkpoint_every_inputs": 20,
+    "snapshot_every_messages": 50,
+    "resources": {
+      "cpu_millicores": 100,
+      "memory_mib": 128
+    }
+  },
+  "seating": {
+    "turn_order": true
+  },
+  "auto_activate_minor": false,
+  "communication_commands": []
+}

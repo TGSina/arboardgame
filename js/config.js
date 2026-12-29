@@ -55,7 +55,9 @@ export const FLAGS = Object.freeze({
   // ?mode=3d launches the non-AR 3D tabletop view directly
   mode3d: query.get('mode') === '3d',
   // ?showcase=1 enables 3miz Contract 43 CS-35 embed mode (no HUD, muted, 1x DPR, <=30 fps)
-  showcase: query.get('showcase') === '1'
+  showcase: query.get('showcase') === '1',
+  // ?host=<origin> activates the dormant Contract 43 postMessage bridge
+  hostOrigin: query.get('host')
 });
 
 export const SCALE = Object.freeze({ MIN: 0.4, MAX: 3, STEP: 1.15 });

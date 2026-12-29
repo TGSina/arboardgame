@@ -31,6 +31,7 @@ import { getLocale, L, num, onLocaleChange, setLocale, statusSentence } from './
 import { ICON } from './ui/icons.js';
 import { createSettingsStore } from './ui/settings.js';
 import { createSheetController } from './ui/sheets.js';
+import { createHostLink } from './net/host-link.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = createSettingsStore({
@@ -270,6 +271,7 @@ const coach = createCoach({
   nextBtn: el.coachNext,
   settings
 });
+let hostLink = null;
 const gameDialog = createGameDialog({
   element: el.gameDialog,
   title: el.gameTitle,
@@ -278,7 +280,35 @@ const gameDialog = createGameDialog({
   secondary: el.gameSecondary,
   endSlotsEl: el.gameEndSlots,
   onNewGame: startNewGame,
-  onResign: resignGame
+  onResign: resignGame,
+  onEndAction: (action) => hostLink?.endAction(action)
+});
+hostLink = createHostLink({
+  hostOrigin: FLAGS.hostOrigin,
+  handlers: {
+    onInit(init) {
+      if (init.locale) setLocale(init.locale, { persist: false });
+      if (init.theme) applyTheme(init.theme);
+      if (typeof init.sound === 'boolean') settings.set('sound', init.sound);
+      if (typeof init.reduced_motion === 'boolean') settings.set('reducedMotion', init.reduced_motion);
+      hud.log(`host init (${init.table_id ?? 'local'})`);
+    },
+    onAudio({ duck }) {
+      sound.setDuck(duck);
+    },
+    onEndActions(actions) {
+      gameDialog.setEndActions(actions);
+    },
+    onCmdFailed(reqId, code) {
+      hud.log(`host cmd_failed #${reqId}: ${code}`);
+    },
+    onVisibility(visible) {
+      if (!visible) {
+        gestures?.reset();
+        manipulation.endDrag();
+      }
+    }
+  }
 });
 let debugOn = false;      // debug HUD + layers (see setDebug)
 const sheet = createSheetController({
@@ -316,7 +346,11 @@ interaction = createInteraction({
   hud,
   sound,
   onStatus: updateGameStatus,
-  onGameOver: (status) => (FLAGS.quest ? questPanel.showResult(status) : gameDialog.showResult(status)),
+  onGameOver: (status) => {
+    if (FLAGS.quest) questPanel.showResult(status);
+    else gameDialog.showResult(status);
+    hostLink?.endShown();
+  },
   onSelectionChange: (piece) => {
     hud.setSelectedPiece(piece);
     questPanel?.setSelectedPiece(piece);
@@ -725,6 +759,7 @@ function resignGame() {
   updateGameStatus(status);
   if (FLAGS.quest) questPanel.showResult(status);
   else gameDialog.showResult(status);
+  hostLink?.endShown();
 }
 
 // ---- frame hooks

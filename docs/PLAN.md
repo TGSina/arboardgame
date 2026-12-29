@@ -9,7 +9,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 
 ## 0. Working Rules
 
-1. **Zero logic regression:** `npm test` (currently 88 tests) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
+1. **Zero logic regression:** `npm test` (111 tests passing as of 2026-12-29) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
 2. **Pure rules stay pure:** `js/core/game.js` and `js/core/squares.js` remain free of DOM, Three.js, and WebXR imports.
 3. **No mandatory build step in standalone mode:** Continue supporting direct ES modules in `index.html` while keeping a clean entry/bundle structure compatible with `templates/game-bundle` (`game.json`, `manifest.json`, Vite/rollup packager if deployed to 3miz).
 4. **3miz Design Fidelity:**
@@ -55,7 +55,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 - Update `#game-dialog` to support `end_ui` style slots (winner summary + New game / Rematch / Replay / Back to games).
 **Exit:** Clean unobstructed AR viewport on phones; Settings/Rules sheets never leak taps (`beforexrselect`); sound mute & preferences persist and pass unit tests.
 
-### P3: Non-AR 3D Tabletop Fallback & 3miz `?showcase=1` Support ⬜
+### P3: Non-AR 3D Tabletop Fallback & 3miz `?showcase=1` Support 🧪
 **Goal:** Eliminate the dead-end fallback when WebXR is unavailable (desktops, iOS Safari, unsupported browsers, or 3miz homepage live preview) by rendering the exact same 3D board and pieces on a standard interactive 3D camera stage.
 **Work:**
 - Add a lightweight **3D Tabletop Camera mode** (`js/xr/tabletop-fallback.js`) that activates when `immersive-ar` is unsupported or `?mode=3d` is passed — using the exact same `boardScene`, `boardView`, `MoveHints`, `MoveAnimator`, and `core/game.js`.
@@ -63,7 +63,8 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 - Keep `START AR` prominent whenever WebXR `immersive-ar` IS supported, with seamless fallback to 3D Tabletop mode on non-AR devices.
 **Exit:** Chess is playable on every device (AR on supported Android/Quest, 3D Tabletop on desktop/unsupported browsers) and works inside `?showcase=1` embeds.
 
-### P4: 3miz Host Protocol Adapter (`Contract 43`) & Bundle Metadata (`Contracts 30 & 36`) ⬜
+### P4: 3miz Host Protocol Adapter (`Contract 43`) & Bundle Metadata (`Contracts 30 & 36`) 🟦
+*(Client-side dormant `js/net/host-link.js` and schema-validated draft `manifest.json` / `game.json` implemented; packaging ZIP + `TablePage.tsx` iframe `allow` + Chess `game_id` ownership await 3miz team sign-off)*
 **Goal:** Allow AR Chess to run inside 3miz's `<iframe>` host (`https://g.3miz.ir/chess/...`) or offline runner (`CS-36`) via a clean `HostLink` transport boundary.
 **Work:**
 - Create `js/net/host-link.js` implementing Contract 43 (`{ m3: 1, ... }` `postMessage`):

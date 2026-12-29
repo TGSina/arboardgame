@@ -1,0 +1,38 @@
+{
+  "bundle_format": 1,
+  "kind": "source",
+  "game_id": "ar-chess-draft",
+  "version": "0.1.0",
+  "server": {
+    "entry": "server/main.ts"
+  },
+  "client": {
+    "entry": "index.html"
+  },
+  "catalog": {
+    "slug": "ar-chess-draft",
+    "title": {
+      "fa": "شطرنج واقعیت افزوده (پیش‌نویس)",
+      "en": "AR Chess (Draft)"
+    },
+    "tagline": {
+      "fa": "شطرنج سه‌بعدی و واقعیت افزوده — پیش‌نویس آزمایشی.",
+      "en": "3D & AR chess — draft integration descriptor."
+    },
+    "description": {
+      "fa": "پیش‌نویس محلی برای هماهنگی با پلتفرم ۳میز. شناسه بازی، نشانی نهایی روی g.3miz.ir، نوع بسته و سرور معتبر (server/main.ts) نیازمند تأیید تیم ۳میز و پیاده‌سازی مرحله P5 است.",
+      "en": "Local draft descriptor for 3miz compatibility testing. Final game_id ownership, g.3miz.ir URLs, bundle kind, and authoritative server (server/main.ts) are pending 3miz team sign-off and P5."
+    },
+    "icon": "♟️",
+    "color": "#6c3df0",
+    "aliases": ["chess", "ar chess", "shatranj", "شطرنج"]
+  },
+  "instances": {
+    "suggested": 1
+  },
+  "authors": ["arboardgame prototype"],
+  "notes": {
+    "fa": "پیش‌نویس: server/main.ts هنوز پیاده‌سازی نشده است و با تیم ۳میز درباره مالکیت game_id شطرنج موجود هماهنگ می‌شود.",
+    "en": "DRAFT ONLY: server/main.ts is not implemented yet; placeholder game_id and URLs await 3miz team sign-off on existing Chess bundle ownership."
+  }
+}
