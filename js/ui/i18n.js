@@ -94,6 +94,31 @@ const SIDE_LOWER = {
   black: { fa: 'سیاه', en: 'black' }
 };
 
+const PIECE_LABELS = Object.freeze({
+  p: { fa: 'سرباز', en: 'Pawn' },
+  n: { fa: 'اسب', en: 'Knight' },
+  b: { fa: 'فیل', en: 'Bishop' },
+  r: { fa: 'رخ', en: 'Rook' },
+  q: { fa: 'وزیر', en: 'Queen' },
+  k: { fa: 'شاه', en: 'King' }
+});
+
+export function pieceLabel(type) {
+  if (!type) return '';
+  const key = String(type).toLowerCase();
+  return PIECE_LABELS[key]?.[currentLocale] ?? String(type);
+}
+
+export function selectedPieceText(piece) {
+  if (!piece?.type || !piece?.color || !piece?.square) return '';
+  const name = pieceLabel(piece.type);
+  const side = sideLabel(piece.color);
+  if (currentLocale === 'fa') {
+    return `انتخاب‌شده: ${name} ${side} (${isolateLtr(piece.square)})`;
+  }
+  return `Selected: ${side} ${name} (${piece.square})`;
+}
+
 export function sideLabel(side, { lower = false } = {}) {
   const table = lower ? SIDE_LOWER : SIDE_LABELS;
   return table[side]?.[currentLocale] ?? String(side);

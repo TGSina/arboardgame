@@ -348,6 +348,23 @@ body.ar-active #landing { display: none; }
   border-color: var(--gold);
 }
 
+#selected-piece {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: var(--w-title);
+  letter-spacing: 0;
+}
+
 #status {
   margin-top: 8px;
   padding: 7px 14px;
@@ -485,6 +502,7 @@ body.ar-active #landing { display: none; }
 @media (max-width: 420px) {
   #top { width: min(56vw, 230px); }
   #turn-indicator { min-height: 32px; font-size: 12px; padding: 4px 11px; }
+  #selected-piece { min-height: 24px; font-size: 11.5px; padding: 2px 9px; }
   #status { font-size: 12.5px; padding: 6px 11px; }
   #controls button { min-height: 38px; padding: 6px 12px; font-size: 12.5px; }
 }

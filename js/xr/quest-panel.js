@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { isRtl, L, resultDialogCopy, sideLabel } from '../ui/i18n.js';
+import { isRtl, L, resultDialogCopy, selectedPieceText, sideLabel } from '../ui/i18n.js';
 
 const WIDTH = 768;
 const HEIGHT = 432;
@@ -57,6 +57,7 @@ export function createQuestPanel({
   let dirty = true;
   let gameOver = false;
   let handsEnabled = false;
+  let selectedPiece = null;
 
   const tmpPos = new THREE.Vector3();
   const tmpForward = new THREE.Vector3();
@@ -87,6 +88,21 @@ export function createQuestPanel({
     const next = Boolean(on);
     if (handsEnabled === next) return;
     handsEnabled = next;
+    dirty = true;
+  }
+
+  function setSelectedPiece(piece) {
+    const next = piece?.type && piece?.color && piece?.square
+      ? { type: piece.type, color: piece.color, square: piece.square }
+      : null;
+    if (
+      selectedPiece?.type === next?.type
+      && selectedPiece?.color === next?.color
+      && selectedPiece?.square === next?.square
+    ) {
+      return;
+    }
+    selectedPiece = next;
     dirty = true;
   }
 
@@ -221,6 +237,15 @@ export function createQuestPanel({
     ctx.fillStyle = '#f6ecdc';
     ctx.font = `600 21px ${FONT}`;
     ctx.fillText(statusText, rtl ? WIDTH - 36 : 36, 63, headerMaxW);
+
+    if (selectedPiece) {
+      drawRoundRect(ctx, 20, 84, WIDTH - 40, 26, 9, '#ffc23d', '#1b1229');
+      ctx.fillStyle = '#1b1229';
+      ctx.font = `700 16px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(selectedPieceText(selectedPiece), WIDTH / 2, 97, WIDTH - 64);
+      ctx.textAlign = rtl ? 'right' : 'left';
+    }
 
     if (modal) {
       ctx.textAlign = 'center';
@@ -393,6 +418,7 @@ export function createQuestPanel({
     setPhase,
     setGameOver,
     setHandsEnabled,
+    setSelectedPiece,
     showPromotion,
     showResign,
     showResult,

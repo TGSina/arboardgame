@@ -46,7 +46,7 @@ const el = {
   landing: $('landing'), landingHeading: $('landing-heading'), landingLang: $('btn-landing-lang'),
   landingTitle: $('landing-title'), landingMessage: $('landing-message'), landingThemes: $('landing-themes'), landingHint: $('landing-hint'),
   overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'),
-  turn: $('turn-indicator'), turnLabel: $('turn-label'), hud: $('hud'),
+  turn: $('turn-indicator'), turnLabel: $('turn-label'), selectedPiece: $('selected-piece'), hud: $('hud'),
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
   newGame: $('btn-new-game'), debug: $('btn-debug'), anchor: $('btn-anchor'),
   btnHand: $('btn-hand'), btnRules: $('btn-rules'), btnSound: $('btn-sound'), btnSettings: $('btn-settings'),
@@ -60,7 +60,7 @@ const el = {
 
 // ---- modules
 const hud = createHud({
-  statusEl: el.status, turnEl: el.turn, turnLabelEl: el.turnLabel,
+  statusEl: el.status, turnEl: el.turn, turnLabelEl: el.turnLabel, selectedEl: el.selectedPiece,
   hudEl: el.hud, btnDebug: el.debug, btnAnchor: el.anchor
 });
 const sound = createSoundEffects({
@@ -260,6 +260,10 @@ interaction = createInteraction({
   sound,
   onStatus: updateGameStatus,
   onGameOver: (status) => (FLAGS.quest ? questPanel.showResult(status) : gameDialog.showResult(status)),
+  onSelectionChange: (piece) => {
+    hud.setSelectedPiece(piece);
+    questPanel?.setSelectedPiece(piece);
+  },
   selectionDebug: FLAGS.selectionDebug,
   onPromotionRequired: (color) => (FLAGS.quest ? questPanel.showPromotion(color) : promotionDialog.show(color))
 });

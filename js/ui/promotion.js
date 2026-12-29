@@ -1,11 +1,4 @@
-import { L, sideLabel } from './i18n.js';
-
-const PROMO_NAMES = {
-  q: { fa: 'وزیر', en: 'Queen', sym: '♕' },
-  r: { fa: 'رخ', en: 'Rook', sym: '♖' },
-  b: { fa: 'فیل', en: 'Bishop', sym: '♗' },
-  n: { fa: 'اسب', en: 'Knight', sym: '♘' }
-};
+import { L, pieceLabel, sideLabel } from './i18n.js';
 
 export function createPromotionDialog({ element, onChoose }) {
   const title = element.querySelector('#promotion-title');
@@ -16,10 +9,10 @@ export function createPromotionDialog({ element, onChoose }) {
   function renderButtons() {
     buttons.forEach((button) => {
       const key = button.dataset.promotion;
-      const meta = PROMO_NAMES[key];
-      if (!meta) return;
-      button.textContent = L(meta.fa, key.toUpperCase());
-      button.setAttribute('aria-label', L(`ترفیع به ${meta.fa}`, `Promote to ${meta.en}`));
+      const name = pieceLabel(key);
+      if (!name) return;
+      button.textContent = L(name, key.toUpperCase());
+      button.setAttribute('aria-label', L(`ترفیع به ${name}`, `Promote to ${name.toLowerCase()}`));
     });
   }
 

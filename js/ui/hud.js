@@ -1,12 +1,13 @@
 // DOM overlay controller: status line, debug text panel, log lines, debug-button state.
-import { L, turnBadgeText } from './i18n.js';
+import { L, selectedPieceText, turnBadgeText } from './i18n.js';
 
-export function createHud({ statusEl, turnEl, turnLabelEl, hudEl, btnDebug, btnAnchor }) {
+export function createHud({ statusEl, turnEl, turnLabelEl, selectedEl = null, hudEl, btnDebug, btnAnchor }) {
   const logLines = [];
   const t0 = performance.now();
   let baseStatus = '';
   let statusTimer = null;
   let lastTurnStatus = null;
+  let lastSelectedPiece = null;
   let debugState = false;
   let anchorState = true;
 
@@ -30,6 +31,22 @@ export function createHud({ statusEl, turnEl, turnLabelEl, hudEl, btnDebug, btnA
     turnEl.dataset.turn = status.over && status.winner ? status.winner : status.turn;
     turnEl.dataset.state = status.state;
     turnLabelEl.textContent = turnBadgeText(status);
+  }
+
+  function setSelectedPiece(piece) {
+    lastSelectedPiece = piece ? { ...piece } : null;
+    if (!selectedEl) return;
+    if (!lastSelectedPiece) {
+      selectedEl.hidden = true;
+      selectedEl.textContent = '';
+      delete selectedEl.dataset.color;
+      delete selectedEl.dataset.type;
+      return;
+    }
+    selectedEl.hidden = false;
+    selectedEl.dataset.color = lastSelectedPiece.color;
+    selectedEl.dataset.type = lastSelectedPiece.type;
+    selectedEl.textContent = selectedPieceText(lastSelectedPiece);
   }
 
   /** Shows text briefly, then restores the base status. */
@@ -58,6 +75,7 @@ export function createHud({ statusEl, turnEl, turnLabelEl, hudEl, btnDebug, btnA
 
   function refreshLocale() {
     setTurn(lastTurnStatus);
+    setSelectedPiece(lastSelectedPiece);
     setDebugUi(debugState);
     setAnchorButton(anchorState);
   }
@@ -70,6 +88,7 @@ export function createHud({ statusEl, turnEl, turnLabelEl, hudEl, btnDebug, btnA
     setStatus,
     setCheck,
     setTurn,
+    setSelectedPiece,
     flashStatus,
     log,
     setDebugUi,

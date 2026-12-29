@@ -3,12 +3,13 @@ import { colRowToSquare } from '../core/squares.js';
 import { localToSquare } from './board.js';
 import { L, statusSentence } from '../ui/i18n.js';
 
-export function createInteraction({ camera, getXRCamera, controller, content, game, hints, animator, hud, sound = null, onPromotionRequired, onStatus, onGameOver, selectionDebug = false }) {
+export function createInteraction({ camera, getXRCamera, controller, content, game, hints, animator, hud, sound = null, onPromotionRequired, onStatus, onGameOver, onSelectionChange = null, selectionDebug = false }) {
   const { boardRoot, surface, boardView } = content;
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const localPoint = new THREE.Vector3();
   let selectedSquare = null;
+  let selectedPiece = null;
   let pendingPromotion = null;
   let showSelectionDebug = selectionDebug;
 
@@ -17,16 +18,21 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
   }
 
   function clearSelection() {
+    const hadSelection = selectedSquare !== null || selectedPiece !== null;
     selectedSquare = null;
+    selectedPiece = null;
     hints.clearTargets();
     hints.setSelected(null);
+    if (hadSelection) onSelectionChange?.(null);
   }
 
   function selectPiece(piece) {
     selectedSquare = piece.square;
+    selectedPiece = { id: piece.id, type: piece.type, color: piece.color, square: piece.square };
     hints.setSelected(piece.square);
     hints.setTargets(game.legalTargetsFrom(piece.square));
     sound?.play('select');
+    onSelectionChange?.({ ...selectedPiece });
   }
 
   function snapshotPieces() {
@@ -127,6 +133,8 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
   function choosePromotion(piece) {
     if (!pendingPromotion || animator.busy) return null;
     selectedSquare = pendingPromotion.from;
+    const fromPiece = pieceAt(pendingPromotion.from);
+    selectedPiece = fromPiece ? { id: fromPiece.id, type: fromPiece.type, color: fromPiece.color, square: fromPiece.square } : null;
     const { to } = pendingPromotion;
     pendingPromotion = null;
     return attemptMove(to, piece);
@@ -201,6 +209,7 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
       hints.setSelectionDebug?.(on);
     },
     get selectedSquare() { return selectedSquare; },
+    get selectedPiece() { return selectedPiece ? { ...selectedPiece } : null; },
     get promotionPending() { return pendingPromotion !== null; },
     get busy() { return animator.busy || pendingPromotion !== null; }
   };
