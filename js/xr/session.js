@@ -26,7 +26,9 @@ export function createXRSession({
   }
   renderer.shadowMap.enabled = shadowMapSize > 0;
   renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = shadowMapSize > 0;
+  // Leave needsUpdate false until the placed board is actually visible so placing frames
+  // don't spin perf.shadowUpdates against a hidden directional light.
+  renderer.shadowMap.needsUpdate = false;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   document.body.appendChild(renderer.domElement);
 
@@ -41,7 +43,7 @@ export function createXRSession({
 
   const sessionInit = isQuest
     ? {
-        optionalFeatures: ['hit-test', 'anchors', 'plane-detection', 'local-floor']
+        optionalFeatures: ['hit-test', 'anchors', 'plane-detection', 'local-floor', 'hand-tracking']
       }
     : {
         requiredFeatures: ['hit-test'],
@@ -49,12 +51,19 @@ export function createXRSession({
           'anchors',
           'plane-detection',
           'dom-overlay',
-          // Only requested for the opt-in M8.1 hand test: camera-access is a privacy-
+          // Only requested when hand mode is opted into: camera-access is a privacy-
           // sensitive feature and its texture is processed entirely on-device.
           ...(cameraAccess ? ['camera-access'] : [])
         ],
         domOverlay: { root: overlay }
       };
+
+  function setCameraAccessRequested(on) {
+    if (isQuest || !Array.isArray(sessionInit.optionalFeatures)) return;
+    const idx = sessionInit.optionalFeatures.indexOf('camera-access');
+    if (on && idx === -1) sessionInit.optionalFeatures.push('camera-access');
+    else if (!on && idx !== -1) sessionInit.optionalFeatures.splice(idx, 1);
+  }
 
   const arButton = ARButton.createButton(renderer, sessionInit);
   const syncARButtonLabel = () => {
@@ -199,7 +208,7 @@ export function createXRSession({
   });
 
   return {
-    scene, camera, renderer, hit, perf, arButton, syncARButtonLabel,
+    scene, camera, renderer, hit, perf, arButton, syncARButtonLabel, setCameraAccessRequested,
     get session() { return renderer.xr.getSession(); },
     requestShadowUpdate() {
       if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;

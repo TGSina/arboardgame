@@ -26,6 +26,7 @@
   <div id="overlay">
     <div id="touchpad"></div>
     <canvas id="hand-layer" hidden aria-hidden="true"></canvas>
+    <div id="gaze-reticle" hidden aria-hidden="true"></div>
     <div id="hand-chip" hidden role="status" aria-live="polite">
       <span id="hand-icon" class="hand-chip-icon" aria-hidden="true">✋</span>
       <span class="hand-chip-copy">
@@ -50,6 +51,7 @@
       </div>
       <div id="debug-controls" class="control-group">
         <div id="tool-bar" class="tool-bar">
+          <button id="btn-hand" class="icon-btn" type="button" aria-label="Toggle hand control" aria-pressed="false" hidden></button>
           <button id="btn-rules" class="icon-btn" type="button" aria-label="Rules & AR guide"></button>
           <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle sound"></button>
           <button id="btn-settings" class="icon-btn" type="button" aria-label="Settings"></button>

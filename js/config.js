@@ -1,5 +1,5 @@
 // App-wide constants and URL flags. URL options are empty in non-browser environments.
-import { detectQuestPlatform } from './xr/platform.js';
+import { detectPlatformProfile, detectQuestPlatform } from './xr/platform.js';
 import { DEFAULT_THEME, THEME_IDS } from './theme/themes.js';
 
 const query = new URLSearchParams(globalThis.location?.search ?? '');
@@ -41,10 +41,17 @@ export const FLAGS = Object.freeze({
   locale: query.get('locale') === 'fa' || query.get('locale') === 'en' ? query.get('locale') : null,
   // Meta Quest headset mode (?quest=1 to force on, ?quest=0 to disable)
   quest: detectQuestPlatform(),
-  // ?hands=1 opts into the experimental M8.1 hand test (adds camera-access to the AR session)
+  platform: detectPlatformProfile(),
+  // ?hands=1|0 overrides saved hand-gesture preference on start
   hands: query.get('hands') === '1',
+  hasHandsFlag: query.has('hands'),
   // ?handgpu=1 asks MediaPipe for its GPU delegate; CPU is the safer default
-  handDelegate: query.get('handgpu') === '1' ? 'GPU' : 'CPU'
+  handDelegate: query.get('handgpu') === '1' ? 'GPU' : 'CPU',
+  // ?gaze=1|0 overrides saved gaze-dwell fallback preference
+  gaze: query.get('gaze') === '1',
+  hasGazeFlag: query.has('gaze'),
+  // ?stereo=1 reserved for passive VR Box stereo AR mode
+  stereo: query.get('stereo') === '1'
 });
 
 export const SCALE = Object.freeze({ MIN: 0.4, MAX: 3, STEP: 1.15 });

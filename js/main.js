@@ -6,6 +6,7 @@ import { checkARSupport } from './xr/support.js';
 import { createPlacement } from './xr/placement.js';
 import { createQuestPanel } from './xr/quest-panel.js';
 import { createQuestControllers } from './xr/quest-controllers.js';
+import { createQuestHands } from './xr/quest-hands.js';
 import { setupGestures } from './xr/gestures.js';
 import { BoardManipulation } from './xr/manipulation.js';
 import { BOARD_SIZE } from './view/board.js';
@@ -13,6 +14,7 @@ import { createBoardScene } from './view/board-scene.js';
 import { MoveAnimator } from './view/animations.js';
 import { createInteraction } from './view/interaction.js';
 import { MoveHints } from './view/move-hints.js';
+import { HandCursor } from './view/hand-cursor.js';
 import { ChessModelLoader } from './view/model-loader.js';
 import { createHud } from './ui/hud.js';
 import { createPromotionDialog } from './ui/promotion.js';
@@ -21,6 +23,7 @@ import { createSoundEffects } from './ui/sound-effects.js';
 import { createDebug, createBoardDebug } from './debug/debug.js';
 import { createDebugHud } from './debug/debug-hud.js';
 import { createHandMode } from './input/hand-mode.js';
+import { createGazeMode } from './input/gaze-mode.js';
 import { applyTheme, THEME_IDS, THEMES } from './theme/themes.js';
 import { getLocale, L, num, onLocaleChange, setLocale, statusSentence } from './ui/i18n.js';
 import { ICON } from './ui/icons.js';
@@ -31,7 +34,9 @@ const $ = (id) => document.getElementById(id);
 const settings = createSettingsStore({
   initial: {
     ...(FLAGS.hasThemeFlag ? { theme: FLAGS.theme } : {}),
-    ...(FLAGS.hasOutlinesFlag ? { outlines: FLAGS.outlines } : {})
+    ...(FLAGS.hasOutlinesFlag ? { outlines: FLAGS.outlines } : {}),
+    ...(FLAGS.hasHandsFlag ? { handMode: FLAGS.hands } : {}),
+    ...(FLAGS.hasGazeFlag ? { gazeMode: FLAGS.gaze } : {})
   }
 });
 applyTheme(settings.get('theme'));
@@ -44,12 +49,12 @@ const el = {
   turn: $('turn-indicator'), turnLabel: $('turn-label'), hud: $('hud'),
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
   newGame: $('btn-new-game'), debug: $('btn-debug'), anchor: $('btn-anchor'),
-  btnRules: $('btn-rules'), btnSound: $('btn-sound'), btnSettings: $('btn-settings'),
+  btnHand: $('btn-hand'), btnRules: $('btn-rules'), btnSound: $('btn-sound'), btnSettings: $('btn-settings'),
   zoomIn: $('btn-zoom-in'), zoomOut: $('btn-zoom-out'), promotion: $('promotion-dialog'),
   gameDialog: $('game-dialog'), gameTitle: $('game-title'), gameMessage: $('game-message'),
   gamePrimary: $('game-primary'), gameSecondary: $('game-secondary'),
   infoSheet: $('info-sheet'), sheetTitle: $('sheet-title'), sheetBody: $('sheet-body'), sheetClose: $('sheet-close'),
-  handCanvas: $('hand-layer'), handChip: $('hand-chip'), handIcon: $('hand-icon'),
+  handCanvas: $('hand-layer'), gazeReticle: $('gaze-reticle'), handChip: $('hand-chip'), handIcon: $('hand-icon'),
   handTitle: $('hand-title'), handDetail: $('hand-detail')
 };
 
@@ -71,22 +76,9 @@ const app = createXRSession({
   antialias: FLAGS.antialias,
   shadowMapSize: FLAGS.shadowMapSize,
   xrFramebufferScale: FLAGS.xrFramebufferScale,
-  cameraAccess: FLAGS.hands,
+  cameraAccess: !FLAGS.quest && settings.get('handMode'),
   isQuest: FLAGS.quest
 });
-// M8.1: opt-in and completely isolated from chess/game state.
-const handMode = FLAGS.hands
-  ? createHandMode({
-      app,
-      elements: {
-        canvas: el.handCanvas, chip: el.handChip, icon: el.handIcon,
-        title: el.handTitle, detail: el.handDetail
-      },
-      log: hud.log,
-      delegate: FLAGS.handDelegate
-    })
-  : null;
-void handMode;
 function refreshSupportBanner() {
   checkARSupport().then((support) => {
     if (!el.landing) return;
@@ -114,6 +106,8 @@ const content = createBoardScene({
 });
 const hints = new MoveHints({ root: content.boardRoot });
 hints.setTheme(content.theme.scene);
+const handCursor = new HandCursor({ root: content.boardRoot });
+handCursor.setTheme(content.theme.scene);
 const animator = new MoveAnimator({ boardView: content.boardView });
 if (!FLAGS.modelsProcedural) {
   new ChessModelLoader().load()
@@ -136,6 +130,9 @@ function syncGameControls(status = game.status()) {
   el.newGame.hidden = !playing || !status.over;
 }
 let questPanel = null;
+let handMode = null;
+let questHands = null;
+let gazeMode = null;
 function updateGameStatus(status, san) {
   const text = statusText(status, san);
   hud.setTurn(status);
@@ -172,6 +169,8 @@ const placement = createPlacement({
       el.newGame.hidden = true;
       setEditMode(false);
       animator.cancel();
+      handCursor.hide();
+      handMode?.indicator?.setPlaying?.(false);
       content.markShadowDirty();
       promotionDialog.close();
       gameDialog?.close();
@@ -194,6 +193,7 @@ const placement = createPlacement({
     onPlaced() {
       el.reset.hidden = false;
       el.mode.hidden = false;
+      handMode?.indicator?.setPlaying?.(true);
       questPanel?.setPhase('playing', game.status().over);
       updateGameStatus(game.status());
       if (game.status().over) {
@@ -230,6 +230,7 @@ const sheet = createSheetController({
   bodyEl: el.sheetBody,
   closeBtn: el.sheetClose,
   settings,
+  platform: FLAGS.platform,
   getDebug: () => debugOn,
   getAnchor: () => placement.state.useAnchor,
   onToggleDebug: () => setDebug(!debugOn),
@@ -270,8 +271,10 @@ if (FLAGS.quest) {
     onCancelPromotion: () => interaction?.cancelPromotion(),
     onNewGame: startNewGame,
     onResign: resignGame,
-    onResetPlacement: () => placement.reset()
+    onResetPlacement: () => placement.reset(),
+    onToggleHands: () => settings.set('handMode', !settings.get('handMode'))
   });
+  questPanel.setHandsEnabled(settings.get('handMode'));
   questControllers = createQuestControllers({
     app,
     content,
@@ -286,8 +289,57 @@ if (FLAGS.quest) {
     onNewGame: startNewGame,
     onCancelPromotion: () => interaction?.cancelPromotion()
   });
-  hud.log('quest controller mode');
+  questHands = createQuestHands({
+    app,
+    content,
+    placement,
+    interaction,
+    hints,
+    handCursor,
+    questPanel,
+    animator,
+    game,
+    isBlocked: modalBlocked,
+    log: hud.log
+  });
+  questHands.setEnabled(settings.get('handMode'));
+  hud.log('quest controller + XRHand mode');
+} else if (FLAGS.platform.capabilities.cameraHandTracking || FLAGS.hands) {
+  handMode = createHandMode({
+    app,
+    elements: {
+      canvas: el.handCanvas, chip: el.handChip, icon: el.handIcon,
+      title: el.handTitle, detail: el.handDetail
+    },
+    content,
+    placement,
+    interaction,
+    hints,
+    handCursor,
+    animator,
+    game,
+    isBlocked: () => modalBlocked() || editMode,
+    initialEnabled: settings.get('handMode'),
+    log: hud.log,
+    delegate: FLAGS.handDelegate
+  });
 }
+
+gazeMode = createGazeMode({
+  camera: app.camera,
+  getXRCamera: () => app.renderer.xr.getCamera(app.camera),
+  content,
+  placement,
+  interaction,
+  hints,
+  handCursor,
+  reticleEl: el.gazeReticle,
+  animator,
+  game,
+  questPanel,
+  isBlocked: () => modalBlocked() || editMode
+});
+gazeMode.setEnabled(settings.get('gazeMode'));
 
 // ---- state
 let gestures;
@@ -371,6 +423,13 @@ el.btnRules?.addEventListener('click', () => {
   syncToolBar();
   sheet.openRules();
 });
+el.btnHand?.addEventListener('click', () => {
+  const next = !settings.get('handMode');
+  settings.set('handMode', next);
+  hud.flashStatus(next
+    ? L('کنترل با دست روشن شد', 'Hand control ON')
+    : L('کنترل با دست خاموش شد', 'Hand control OFF'));
+});
 el.btnSound?.addEventListener('click', () => {
   settings.set('sound', !settings.get('sound'));
 });
@@ -449,6 +508,17 @@ function renderLandingThemes() {
 
 function syncToolBar() {
   const soundOn = settings.get('sound');
+  const handOn = settings.get('handMode');
+  const canHands = Boolean(FLAGS.quest || FLAGS.platform.capabilities.cameraHandTracking || FLAGS.hands);
+  if (el.btnHand) {
+    el.btnHand.hidden = !canHands;
+    el.btnHand.innerHTML = ICON.hand;
+    el.btnHand.classList.toggle('is-active', handOn);
+    el.btnHand.setAttribute('aria-pressed', String(handOn));
+    const label = handOn ? L('خاموش کردن کنترل دست', 'Disable hand control') : L('روشن کردن کنترل دست', 'Enable hand control');
+    el.btnHand.title = label;
+    el.btnHand.setAttribute('aria-label', label);
+  }
   if (el.btnRules) {
     el.btnRules.innerHTML = ICON.book;
     el.btnRules.classList.toggle('pulse', !settings.get('rulesSeen'));
@@ -477,6 +547,7 @@ settings.onChange((key, value) => {
     applyTheme(value);
     const active = content.setTheme(value);
     hints.setTheme(active.scene);
+    handCursor.setTheme(active.scene);
     placement.setTheme(active.scene);
     renderLandingThemes();
   } else if (key === 'sound') {
@@ -488,6 +559,16 @@ settings.onChange((key, value) => {
     document.body?.classList?.toggle('reduced', value);
   } else if (key === 'rulesSeen') {
     syncToolBar();
+  } else if (key === 'handMode') {
+    if (!FLAGS.quest) app.setCameraAccessRequested(value);
+    handMode?.setEnabled(value);
+    questHands?.setEnabled(value);
+    questPanel?.setHandsEnabled(value);
+    syncToolBar();
+    sheet.refresh();
+  } else if (key === 'gazeMode') {
+    gazeMode?.setEnabled(value);
+    sheet.refresh();
   }
 });
 
@@ -545,6 +626,7 @@ syncStaticLocale();
 function startNewGame() {
   setEditMode(false);
   animator.cancel();
+  handCursor.hide();
   promotionDialog.close();
   questPanel?.closeModal();
   interaction.cancelPromotion();
@@ -568,6 +650,10 @@ function resignGame() {
 // ---- frame hooks
 app.onXRFrame((ts, frame, refSpace) => {
   questControllers?.update(ts, frame, refSpace);
+  questHands?.update(ts, frame, refSpace);
+  if (!handMode?.active && !questHands?.connected) {
+    gazeMode?.update(ts);
+  }
   if (debugOn && dbg.ready && ts - lastDebugLayerTs >= DEBUG_LAYER_UPDATE_MS) {
     lastDebugLayerTs = ts;
     dbg.update(frame, refSpace);
@@ -603,6 +689,9 @@ app.onSessionEnd(() => {
   gestures.reset();
   manipulation.endDrag();
   questControllers?.reset();
+  questHands?.reset();
+  gazeMode?.reset();
+  handCursor.hide();
   placement.reset();
   dbg.detach();
   dbg.clear();

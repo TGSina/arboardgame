@@ -21,7 +21,8 @@ export function createQuestPanel({
   onCancelPromotion = () => {},
   onNewGame = () => {},
   onResign = () => {},
-  onResetPlacement = () => {}
+  onResetPlacement = () => {},
+  onToggleHands = null
 }) {
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
@@ -55,6 +56,7 @@ export function createQuestPanel({
   let buttons = []; // [{ id, x, y, w, h, label, primary }]
   let dirty = true;
   let gameOver = false;
+  let handsEnabled = false;
 
   const tmpPos = new THREE.Vector3();
   const tmpForward = new THREE.Vector3();
@@ -78,6 +80,13 @@ export function createQuestPanel({
   function setGameOver(over) {
     if (gameOver === over) return;
     gameOver = over;
+    dirty = true;
+  }
+
+  function setHandsEnabled(on) {
+    const next = Boolean(on);
+    if (handsEnabled === next) return;
+    handsEnabled = next;
     dirty = true;
   }
 
@@ -159,6 +168,18 @@ export function createQuestPanel({
       return;
     }
 
+    if (onToggleHands) {
+      const rtl = isRtl();
+      buttons.push({
+        id: 'hand:toggle',
+        label: handsEnabled ? L('دست: روشن', 'Hands: ON') : L('دست: خاموش', 'Hands: OFF'),
+        x: rtl ? 34 : WIDTH - 196,
+        y: 26,
+        w: 162,
+        h: 46,
+        primary: handsEnabled
+      });
+    }
     const rowY = HEIGHT - 72;
     buttons.push({
       id: 'help:toggle',
@@ -194,11 +215,12 @@ export function createQuestPanel({
     ctx.font = `700 20px ${FONT}`;
     ctx.textAlign = rtl ? 'right' : 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(L('متا کوئست ۳ · شطرنج AR', 'META QUEST 3 · AR CHESS'), rtl ? WIDTH - 36 : 36, 36);
+    const headerMaxW = onToggleHands ? WIDTH - 248 : WIDTH - 72;
+    ctx.fillText(L('متا کوئست ۳ · شطرنج AR', 'META QUEST 3 · AR CHESS'), rtl ? WIDTH - 36 : 36, 36, headerMaxW);
 
     ctx.fillStyle = '#f6ecdc';
     ctx.font = `600 21px ${FONT}`;
-    ctx.fillText(statusText, rtl ? WIDTH - 36 : 36, 63, WIDTH - 72);
+    ctx.fillText(statusText, rtl ? WIDTH - 36 : 36, 63, headerMaxW);
 
     if (modal) {
       ctx.textAlign = 'center';
@@ -326,6 +348,10 @@ export function createQuestPanel({
       toggleHelp();
       return true;
     }
+    if (id === 'hand:toggle') {
+      onToggleHands?.();
+      return true;
+    }
     return false;
   }
 
@@ -366,6 +392,7 @@ export function createQuestPanel({
     setStatus,
     setPhase,
     setGameOver,
+    setHandsEnabled,
     showPromotion,
     showResign,
     showResult,

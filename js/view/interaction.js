@@ -188,6 +188,11 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     squareFromController,
     tapPiece,
     tapSquare,
+    pieceAt,
+    canSelectPiece(square) {
+      const piece = pieceAt(square);
+      return Boolean(piece && piece.color === game.turn());
+    },
     choosePromotion,
     cancelPromotion,
     clearSelection,

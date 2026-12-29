@@ -25,7 +25,9 @@ export function createSettingsStore({ initial = {}, persist = true } = {}) {
     theme: DEFAULT_THEME,
     outlines: true,
     reducedMotion: prefersReducedMotion(),
-    rulesSeen: false
+    rulesSeen: false,
+    handMode: false,
+    gazeMode: false
   };
 
   let saved = {};
