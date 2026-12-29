@@ -18,8 +18,10 @@ Query options are case-sensitive. Add them after the page name with `?`, and joi
 | `xrscale=<0.5..1>` | Sets the WebXR framebuffer scale factor (clamped to `0.5`–`1.0`) for performance tuning. Default is `1`. |
 | `outlines=0` | Hides the piece outline meshes to cut piece draw calls and triangles in half. Default is on. |
 | `quest=1\|0` | Forces Meta Quest controller + 3D helper workflow on (`1`) or off (`0`). Auto-detected by default on Quest Browser (`OculusBrowser` / `Quest` user agents); Android phones remain unchanged. |
-| `hands=1` | Opts into the experimental M8.1 hand test. The AR session also requests `camera-access`; MediaPipe Hand Landmarker then detects a hand and shows a visible skeleton + gesture chip over the camera view. It does not affect the board, pieces, or chess input. Camera frames stay on the device. Default is off. |
-| `handgpu=1` | Asks MediaPipe for its GPU delegate instead of the default CPU delegate. Try it only if the hand test is too slow; GPU + AR rendering may compete and some devices fail to initialize it (the app falls back to CPU). |
+| `hands=1\|0` | Pre-enables (`1`) or disables (`0`) hand-gesture interaction on start. Also toggleable via the in-game **Hand** toolbar button or **Settings** sheet. On Android Chrome, requests optional `camera-access` for on-device MediaPipe tracking; on Meta Quest 3, enables native WebXR `hand-tracking` (`XRHand`). Camera frames stay on the device. |
+| `handgpu=1` | Asks MediaPipe for its GPU delegate instead of the default CPU delegate. Try it only if hand detection on Android feels slow; GPU + AR rendering may compete and some devices fail to initialize it (the app falls back to CPU). |
+| `gaze=1\|0` | Pre-enables (`1`) or disables (`0`) hands-free **Gaze dwell** selection (screen-center reticle, 0.8 s dwell). Also toggleable in the **Settings** sheet (foundation for Stereo AR / VR Box mode and hands-free fallback). |
+| `stereo=1` | Reserves the Stereo AR / VR Box mode flag (documented in `docs/PLATFORM_MATRIX.md`; side-by-side stereo rendering is scheduled after M8). |
 
 Examples:
 

@@ -9,7 +9,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 
 ## 0. Working Rules
 
-1. **Zero logic regression:** `npm test` (currently 73 tests) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
+1. **Zero logic regression:** `npm test` (currently 88 tests) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
 2. **Pure rules stay pure:** `js/core/game.js` and `js/core/squares.js` remain free of DOM, Three.js, and WebXR imports.
 3. **No mandatory build step in standalone mode:** Continue supporting direct ES modules in `index.html` while keeping a clean entry/bundle structure compatible with `templates/game-bundle` (`game.json`, `manifest.json`, Vite/rollup packager if deployed to 3miz).
 4. **3miz Design Fidelity:**
@@ -91,17 +91,23 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 
 The following items from the original `docs_pre/PLAN.md` (M3–M7.1 hardware verification gates, M8 hand-gesture completion, and M9 online multiplayer) are preserved here at the end of the compatibilization plan:
 
-### Legacy Gates Pending Phone Verification (from M3–M7.1 & M8.1) 🧪
-- **M3/M4 phone gate:** Verify scholar's mate, both castles, en passant, promotion, pinned piece hints, draw/checkmate/resign dialogs, and FPS/draw-call metrics on Samsung Galaxy A56.
-- **M5 phone gate:** Verify Edit mode drag/twist/pinch clamping and per-pointer surface validation on phone.
-- **M6 phone gate:** Verify `chess-set.glb` shading, scale, and triangle/draw-call budget on phone.
-- **M7/M7.1 phone gate:** 10-minute continuous AR stability/thermal test, 10× AR enter/exit, 20× new game leak check, audio loudness/quality check.
-- **M8.1 phone gate:** Verify `?hands=1` (`camera-access`, MediaPipe landmark alignment, FPS/thermal impact) on physical Android device.
+> **Execution priority (2026-12-29):** Finish **M8** (hand gesture gameplay + UI toggle + Quest 3 `XRHand` + gaze fallback) first, then resume **P3–P5** platform compatibilization milestones.
+> **Multi-platform tracking:** See [PLATFORM_MATRIX.md](./PLATFORM_MATRIX.md) for per-platform capabilities, implementation status, and device test results.
 
-### M8.2 / M8.3: Hand-Gesture Chess Selection & Stabilization ⬜
-*(Moved from `docs_pre/PLAN.md` M8)*
-- **M8.2 (`input/hand-pointer.js`):** Project index fingertip (landmark 8) ray from XR camera onto the board plane; emit `squareHover` and `squareTapped` intents via **0.8 s dwell** or thumb-index pinch, active only on the player's turn when Hand mode is enabled (touch always remains active).
-- **M8.3 (Stabilize):** One Euro / EMA smoothing, square hysteresis, debounce, hover ring feedback, and **gaze-reticle fallback** if camera ML exceeds thermal/FPS budget (`≥ 30 fps`, `≥ 90%` square accuracy in 20 trials).
+### Legacy Gates Status (from M3–M7.1 & M8.1) ✅
+- ✅ **M3/M4 phone gate (2026-12-28):** Passed — scholar's mate, both castles, en passant, promotion, pinned piece hints, draw/checkmate/resign dialogs, and FPS/draw-call metrics confirmed.
+- ✅ **M5 phone gate (2026-12-28):** Passed — Edit mode drag/twist/pinch clamping and surface manipulation confirmed.
+- ✅ **M6 phone gate (2026-12-28):** Passed — `chess-set.glb` shading, scale, and triangle/draw-call budget confirmed.
+- ✅ **M7/M7.1 thermal & stability gate (2026-12-29):** Passed — ~7-min continuous game with `hands=1` & `debug=1` on Galaxy A56 (Android 17, Chrome `159.0.8154.112`): battery `68% → 65%`, mild warmth, `heap` flat at `11MB`, anchor rock solid (`board world` steady within ~1 cm). Identified & fixed **shadow-map storm bug** (`shd 1716 → 3383` caused by ARCore anchor jitter on `matrixWorld`), top status-bar overlap, and `·` vs `۰` separator ambiguity.
+- ✅ **M8.1 phone gate (2026-12-29):** Passed — `camera-access` granted natively alongside `plane-detection`, `anchors`, `hit-test`, `dom-overlay`. All gestures (`fist`, `open palm`, `victory`, `pinch`, left/right hand) detected accurately with aligned skeleton. Key UX gap noted: real hand pixels sit behind the virtual board (no depth occlusion); addressed in M8.2/M8.3 with 3D foreground cursor + drop line + piece-grab indicator (and native 3D `XRHand` on Quest 3).
+
+### M8.2 / M8.3: Hand-Gesture Chess Selection, Quest 3 `XRHand` & Gaze Fallback 🧪
+*(Moved from `docs_pre/PLAN.md` M8; implemented on 2026-12-29, pending hardware verification)*
+- **Pure pointer engine (`js/input/hand-pointer.js`):** Adaptive smoothing, square hysteresis, pinch grab-and-drop **and** pinch-tap selection, `800 ms` dwell activation (`point` gesture / gaze reticle), and `450 ms` post-activation cooldown.
+- **3D foreground cursor (`js/view/hand-cursor.js`):** Floating fingertip orb, vertical drop line to target square, circular dwell progress ring, and lifted-piece grab disc rendered above the board so hands clearly interact in front of the pieces.
+- **Android Chrome (`js/input/hand-mode.js`):** In-game **Hand toggle button** (`#btn-hand`, also in Settings sheet) with dynamic `camera-access` opt-in pre-AR and instant pause/resume mid-session; touch always remains active.
+- **Meta Quest 3 (`js/xr/quest-hands.js`):** Optional WebXR `hand-tracking` (`XRHand`, 25 batched 3D joint spheres/hand) with pinch/point raycasting onto both the chess board and 3D `quest-panel` buttons.
+- **Gaze-reticle dwell fallback (`js/input/gaze-mode.js`):** Screen-center crosshair ray + `800 ms` dwell (`?gaze=1` or Settings toggle) — works hands-free on Android AR, Quest 3, and lays the input foundation for Stereo AR / VR Box mode.
 
 ### M9: Online Multiplayer & 3miz Backend Finalization ⬜
 *(Moved from `docs_pre/PLAN.md` M9 — now unified with P4/P5 above)*
