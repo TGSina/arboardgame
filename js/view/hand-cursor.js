@@ -11,6 +11,7 @@ const RING_Y = SURFACE_Y + 0.004;
 const COLOR_HOVER = 0xffc23d;
 const COLOR_GRAB = 0x22c472;
 const COLOR_DWELL = 0x8f6ef5;
+const COLOR_MISS = 0xef5a3c;
 
 export class HandCursor {
   constructor({ root }) {
@@ -94,13 +95,14 @@ export class HandCursor {
     this.orb.position.y = ORB_LIFT_Y;
     this.root.add(this.dropLine, this.ring, this.dwellFill, this.grabDisc, this.orb);
     root.add(this.root);
-    this.colors = { hover: COLOR_HOVER, grab: COLOR_GRAB, dwell: COLOR_DWELL };
+    this.colors = { hover: COLOR_HOVER, grab: COLOR_GRAB, dwell: COLOR_DWELL, miss: COLOR_MISS };
   }
 
   setTheme(sceneTheme) {
     if (!sceneTheme) return;
     if (sceneTheme.selectedHint !== undefined) this.colors.hover = sceneTheme.selectedHint;
     if (sceneTheme.emptyHint !== undefined) this.colors.dwell = sceneTheme.emptyHint;
+    if (sceneTheme.captureHint !== undefined) this.colors.miss = sceneTheme.captureHint;
     this.orbMat.color.setHex(this.colors.hover);
     this.lineMat.color.setHex(this.colors.hover);
     this.ringMat.color.setHex(this.colors.hover);
@@ -109,22 +111,28 @@ export class HandCursor {
 
   /**
    * Positions the cursor above a local board coordinate.
-   * @param {{localX:number, localZ:number, grabbing?:boolean, pinching?:boolean, dwellProgress?:number, showOrb?:boolean}} state
+   * @param {{localX:number, localZ:number, grabbing?:boolean, pinching?:boolean, dwellProgress?:number, showOrb?:boolean, miss?:boolean}} state
    */
-  show({ localX, localZ, grabbing = false, pinching = false, dwellProgress = 0, showOrb = true }) {
+  show({ localX, localZ, grabbing = false, pinching = false, dwellProgress = 0, showOrb = true, miss = false }) {
     this.root.visible = true;
     const x = THREE.MathUtils.clamp(localX, -SQUARE * 4.1, SQUARE * 4.1);
     const z = THREE.MathUtils.clamp(localZ, -SQUARE * 4.1, SQUARE * 4.1);
     this.root.position.set(x, 0, z);
 
-    const activeColor = grabbing || pinching ? this.colors.grab : dwellProgress > 0 ? this.colors.dwell : this.colors.hover;
+    const activeColor = miss
+      ? this.colors.miss
+      : grabbing || pinching
+        ? this.colors.grab
+        : dwellProgress > 0
+          ? this.colors.dwell
+          : this.colors.hover;
     this.orbMat.color.setHex(activeColor);
     this.lineMat.color.setHex(activeColor);
     this.ringMat.color.setHex(activeColor);
 
     this.orb.visible = showOrb;
     this.dropLine.visible = showOrb;
-    this.orb.scale.setScalar(grabbing || pinching ? 1.28 : 1);
+    this.orb.scale.setScalar(miss ? 1.15 : grabbing || pinching ? 1.28 : 1);
     this.grabDisc.visible = Boolean(grabbing);
 
     if (dwellProgress > 0.01) {

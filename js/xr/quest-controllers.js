@@ -67,6 +67,8 @@ export function createQuestControllers({
 
   let dragSlot = null;
   let lastFrameTs = null;
+  let ownedHoveredButton = null;
+  let ownedHoveredSquare = null;
 
   function applyClampedBoardOffset(nextWorld) {
     placement.group.updateWorldMatrix(true, false);
@@ -306,15 +308,29 @@ export function createQuestControllers({
       slot.rayLine.visible = true;
     }
 
-    questPanel.setHoveredButton(hoveredButton);
-    hints.setHover?.(hoveredSquare);
+    // Only clear hover state if controllers owned it, avoiding per-frame redraws
+    // when Quest XRHand or gaze dwell is hovering a panel button or board square.
+    if (hoveredButton !== null || ownedHoveredButton !== null) {
+      questPanel.setHoveredButton(hoveredButton);
+      ownedHoveredButton = hoveredButton;
+    }
+    if (hoveredSquare !== null || ownedHoveredSquare !== null) {
+      hints.setHover?.(hoveredSquare);
+      ownedHoveredSquare = hoveredSquare;
+    }
   }
 
   function reset() {
     dragSlot = null;
     lastFrameTs = null;
-    hints.setHover?.(null);
-    questPanel.setHoveredButton(null);
+    if (ownedHoveredSquare !== null) {
+      hints.setHover?.(null);
+      ownedHoveredSquare = null;
+    }
+    if (ownedHoveredButton !== null) {
+      questPanel.setHoveredButton(null);
+      ownedHoveredButton = null;
+    }
     questPanel.hide();
     for (const slot of slots) {
       slot.cursor.visible = false;

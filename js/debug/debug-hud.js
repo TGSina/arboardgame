@@ -1,7 +1,7 @@
 // Composes the debug HUD text (perf stats, hit-test state, board pose, anchor state, log).
 import * as THREE from 'three';
 
-export function createDebugHud({ app, placement, dbg, content, hud }) {
+export function createDebugHud({ app, placement, dbg, content, hud, getSelectionTelemetry = null }) {
   const { camera, hit, perf } = app;
   const { boardRoot, surface } = content;
   const tmpV = new THREE.Vector3();
@@ -30,6 +30,15 @@ export function createDebugHud({ app, placement, dbg, content, hud }) {
     L.push(`board in cam: x${f(tmpV2.x)} y${f(tmpV2.y)} z${f(tmpV2.z)}  ${tmpV2.z < 0 ? 'IN FRONT' : 'BEHIND'}  d=${f(tmpV2.length())}m`);
     L.push(`visible: placement=${placement.group.visible} root=${boardRoot.visible} surface=${surface.visible}  yaw=${(boardRoot.rotation.y * 57.3).toFixed(0)}°`);
     L.push(`anchor: ${state.anchorState}${state.anchor ? (state.anchorPoseOk ? ' (tracking)' : ' (no pose)') : ''}  use=${state.useAnchor}`);
+    const sel = getSelectionTelemetry?.();
+    if (sel) {
+      const ratioStr = Number.isFinite(sel.ratio) ? sel.ratio.toFixed(2) : 'inf';
+      L.push(
+        `sel[${sel.mode}]: sq=${sel.square ?? '-'} g=${sel.gesture || '-'} r=${ratioStr}(${f(sel.pinchEnter)}/${f(sel.pinchExit)}) `
+        + `p=${sel.pinching ? 1 : 0} gr=${sel.grabbing ? 1 : 0} dw=${Math.round(sel.dwellProgress * 100)}% `
+        + `hit=${sel.surfaceHit ? 1 : 0} hold=${sel.holdingDropout ? 1 : 0} last=${sel.lastAction ?? '-'}:${sel.lastTarget ?? '-'}`
+      );
+    }
     L.push('-- log --');
     L.push(...hud.getLog());
     hud.render(L.join('\n'));

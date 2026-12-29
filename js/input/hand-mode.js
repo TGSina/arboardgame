@@ -5,7 +5,13 @@
 import * as THREE from 'three';
 import { HAND_CAPTURE_MAX_EDGE, HAND_DETECT_INTERVAL_MS } from '../config.js';
 import { createHandDetector } from './hand-detector.js';
-import { createHandPointer, pinchRatio, pointerPoint } from './hand-pointer.js';
+import { isPointingPose } from './hand-gesture.js';
+import {
+  createHandPointer,
+  DROPOUT_HOLD_MS,
+  pinchRatio,
+  pointerPoint
+} from './hand-pointer.js';
 import { createHandCamera } from '../xr/hand-camera.js';
 import { createHandIndicator } from '../ui/hand-indicator.js';
 import { L } from '../ui/i18n.js';
@@ -14,6 +20,8 @@ import { localToSquare, SQUARE } from '../view/board.js';
 
 const CAMERA_WAIT_MS = 2500;
 const CAPTURE_ERROR_LIMIT = 3;
+const SURFACE_GRACE_MS = 300;
+const MISS_FLASH_MS = 280;
 
 export function createHandMode({
   app,
@@ -47,65 +55,105 @@ export function createHandMode({
   let waitingReported = false;
   let warmRequested = false;
 
-  function canInteractWithBoard() {
+  let lastHandAt = -Infinity;
+  let holdingDropout = false;
+  let lastSurfaceHitAt = -Infinity;
+  let lastLocalX = 0;
+  let lastLocalZ = 0;
+  let lastSquare = null;
+  let missUntil = 0;
+  let lastGesture = '';
+  let lastRatio = Infinity;
+  let lastSurfaceHit = false;
+  let lastDwellProgress = 0;
+
+  function isHardBlocked() {
     return Boolean(
-      enabled
-      && sessionActive
-      && content?.surface
-      && interaction
-      && placement?.state.phase === 'playing'
-      && !isBlocked()
-      && !animator?.busy
-      && !game?.status().over
+      !enabled
+      || !sessionActive
+      || !content?.surface
+      || !interaction
+      || placement?.state.phase !== 'playing'
+      || isBlocked()
+      || game?.status().over
     );
   }
 
-  function handlePointerAction(result) {
+  function handlePointerAction(result, timestamp) {
     const { action, from, to } = result;
     if (!action || !interaction) return;
+    if (animator?.busy) return;
     if (action === 'pinch-down' && to) {
       if (!interaction.selectedSquare && interaction.canSelectPiece?.(to)) {
         interaction.tapPiece(to);
         pointer.beginGrab(to);
+        log(`hand pinch-down grab ${to} (r=${lastRatio.toFixed(2)})`);
       } else {
         const piece = interaction.pieceAt?.(to);
-        if (piece) interaction.tapPiece(to);
-        else interaction.tapSquare(to);
+        const beforeSel = interaction.selectedSquare;
+        const ok = piece ? interaction.tapPiece(to) : interaction.tapSquare(to);
+        if (!beforeSel && !ok) {
+          missUntil = timestamp + MISS_FLASH_MS;
+          log(`hand pinch miss ${to} (r=${lastRatio.toFixed(2)})`);
+        } else {
+          log(`hand pinch-down tap ${to} (r=${lastRatio.toFixed(2)})`);
+        }
       }
     } else if (action === 'drop' && from && to) {
       interaction.tapSquare(to);
+      log(`hand drop ${from}->${to}`);
+    } else if (action === 'release-same' && from) {
+      log(`hand release-same ${from}`);
     } else if (action === 'dwell' && to) {
       const piece = interaction.pieceAt?.(to);
-      if (piece) interaction.tapPiece(to);
-      else interaction.tapSquare(to);
+      const beforeSel = interaction.selectedSquare;
+      const ok = piece ? interaction.tapPiece(to) : interaction.tapSquare(to);
+      if (!beforeSel && !ok) {
+        missUntil = timestamp + MISS_FLASH_MS;
+        log(`hand dwell miss ${to}`);
+      } else {
+        log(`hand dwell ${to}`);
+      }
     }
   }
 
   function clearCursor() {
     pointer.reset();
+    holdingDropout = false;
+    lastHandAt = -Infinity;
+    lastSurfaceHitAt = -Infinity;
+    lastSquare = null;
+    lastSurfaceHit = false;
+    lastDwellProgress = 0;
+    missUntil = 0;
     handCursor?.hide();
     hints?.setHover?.(null);
   }
 
   function processHandForBoard(hand, timestamp) {
     indicator.setPlaying(placement?.state.phase === 'playing');
-    if (!canInteractWithBoard()) {
+    if (isHardBlocked()) {
       clearCursor();
       return;
     }
+
+    lastHandAt = timestamp;
+    holdingDropout = false;
+    lastGesture = hand.gesture ?? '';
 
     const ratio = pinchRatio(hand.landmarks);
-    const point = pointerPoint(hand.landmarks, { pinching: pointer.pinching || ratio < 0.42 });
-    if (!point) {
-      clearCursor();
-      return;
-    }
+    lastRatio = ratio;
+    const pinchingNow = pointer.pinching;
+    const point = pointerPoint(hand.landmarks, { pinching: pinchingNow });
+    if (!point) return;
 
-    const smoothed = pointer.smoothPoint(point.x, point.y);
-    if (!smoothed) {
-      clearCursor();
-      return;
-    }
+    // Dampen smoothing while fingers are converging into a pinch so the cursor
+    // doesn't leap off the target square right as pinch-down fires.
+    const closingPinch = !pinchingNow && ratio < pointer.pinchEnter * 1.28;
+    const smoothed = pointer.smoothPoint(point.x, point.y, {
+      maxAlpha: closingPinch ? 0.28 : 0.68
+    });
+    if (!smoothed) return;
 
     ndc.set(smoothed.x * 2 - 1, -(smoothed.y * 2 - 1));
     const xrCamera = app.renderer.xr.getCamera?.(app.camera);
@@ -113,38 +161,64 @@ export function createHandMode({
     raycaster.setFromCamera(ndc, viewCamera);
 
     const surfaceHit = raycaster.intersectObject(content.surface, false)[0];
-    if (!surfaceHit) {
-      pointer.update({ square: null, pinchValue: ratio, allowDwell: false, timestamp });
-      handCursor?.hide();
-      hints?.setHover?.(null);
-      return;
+    const allowDwell = !animator?.busy && isPointingPose(hand);
+    let result;
+
+    if (surfaceHit) {
+      content.boardRoot.worldToLocal(localPoint.copy(surfaceHit.point));
+      const sq = localToSquare(localPoint.x, localPoint.z);
+      const square = sq ? colRowToSquare(sq.col, sq.row) : null;
+      const colFloat = localPoint.x / SQUARE + 4;
+      const rowFloat = localPoint.z / SQUARE + 4;
+
+      lastSurfaceHit = true;
+      lastSurfaceHitAt = timestamp;
+      lastLocalX = localPoint.x;
+      lastLocalZ = localPoint.z;
+      lastSquare = square;
+
+      result = pointer.update({
+        square,
+        colFloat,
+        rowFloat,
+        pinchValue: ratio,
+        allowDwell,
+        timestamp
+      });
+    } else {
+      lastSurfaceHit = false;
+      const inSurfaceGrace = timestamp - lastSurfaceHitAt <= SURFACE_GRACE_MS;
+      const keepGrabAlive = pointer.grabbing;
+      const effectiveSquare = inSurfaceGrace || keepGrabAlive ? lastSquare : null;
+
+      result = pointer.update({
+        square: effectiveSquare,
+        pinchValue: ratio,
+        allowDwell: inSurfaceGrace ? allowDwell : false,
+        timestamp
+      });
+
+      if (!inSurfaceGrace && !keepGrabAlive) {
+        lastDwellProgress = result.dwellProgress;
+        handCursor?.hide();
+        hints?.setHover?.(null);
+        handlePointerAction(result, timestamp);
+        return;
+      }
     }
 
-    content.boardRoot.worldToLocal(localPoint.copy(surfaceHit.point));
-    const sq = localToSquare(localPoint.x, localPoint.z);
-    const square = sq ? colRowToSquare(sq.col, sq.row) : null;
-    const colFloat = localPoint.x / SQUARE + 4;
-    const rowFloat = localPoint.z / SQUARE + 4;
-
-    const result = pointer.update({
-      square,
-      colFloat,
-      rowFloat,
-      pinchValue: ratio,
-      allowDwell: hand.gesture === 'point',
-      timestamp
-    });
-
+    lastDwellProgress = result.dwellProgress;
     hints?.setHover?.(result.square);
     handCursor?.show({
-      localX: localPoint.x,
-      localZ: localPoint.z,
+      localX: lastLocalX,
+      localZ: lastLocalZ,
       grabbing: result.grabbing,
       pinching: result.pinching,
       dwellProgress: result.dwellProgress,
-      showOrb: true
+      showOrb: true,
+      miss: timestamp < missUntil
     });
-    handlePointerAction(result);
+    handlePointerAction(result, timestamp);
   }
 
   const detector = createHandDetector({
@@ -161,6 +235,10 @@ export function createHandMode({
         processHandForBoard(hands[0], timestamp);
       } else {
         indicator.clearHand();
+        if (lastHandAt > -Infinity && timestamp - lastHandAt <= DROPOUT_HOLD_MS) {
+          holdingDropout = true;
+          return;
+        }
         clearCursor();
       }
     },
@@ -236,6 +314,24 @@ export function createHandMode({
     return enabled;
   }
 
+  function getSelectionTelemetry() {
+    return {
+      mode: 'hand',
+      square: pointer.hoverSquare,
+      gesture: lastGesture,
+      ratio: lastRatio,
+      pinchEnter: pointer.pinchEnter,
+      pinchExit: pointer.pinchExit,
+      pinching: pointer.pinching,
+      grabbing: pointer.grabbing,
+      dwellProgress: lastDwellProgress,
+      surfaceHit: lastSurfaceHit,
+      holdingDropout,
+      lastAction: pointer.lastAction,
+      lastTarget: pointer.lastTarget
+    };
+  }
+
   if (enabled) ensureWarmed();
 
   app.onSessionStart(() => {
@@ -293,7 +389,11 @@ export function createHandMode({
   });
 
   app.onTick((ts) => {
-    if (enabled) indicator.tick(ts);
+    if (!enabled) return;
+    indicator.tick(ts);
+    if (holdingDropout && lastHandAt > -Infinity && ts - lastHandAt > DROPOUT_HOLD_MS) {
+      clearCursor();
+    }
   });
 
   app.onVisibilityChange((hidden) => {
@@ -309,6 +409,7 @@ export function createHandMode({
     handCamera,
     pointer,
     setEnabled,
+    getSelectionTelemetry,
     get enabled() { return enabled; },
     get active() { return enabled && sessionActive && cameraAccess; }
   };

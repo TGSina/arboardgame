@@ -95,9 +95,19 @@ export function gestureLabel(gesture) {
   return GESTURE_LABELS[gesture] ?? 'Hand';
 }
 
+/** Returns true when a classified hand is in a pointing pose (allows relaxed/out thumb). */
+export function isPointingPose(hand) {
+  if (!hand) return false;
+  if (hand.gesture === 'point') return true;
+  if (hand.pinch) return false;
+  const f = hand.fingers;
+  return Boolean(f?.index && !f.middle && !f.ring && !f.pinky);
+}
+
 /**
  * Classifies one MediaPipe hand into a small, deliberately simple gesture set.
- * @param {Array<{x:number,y:number}>} landmarks 21 normalized landmarks.
+ * Accepts both classic open-finger pinches and curved "O" pinches while keeping fists distinct.
+ * @param {Array<{x:number,y:number,z?:number}>} landmarks 21 normalized landmarks.
  * @returns {{gesture:string,label:string,fingersUp:number,fingers:Object,pinch:boolean,scale:number,palm:{x:number,y:number}}|null}
  */
 export function classifyHand(landmarks) {
@@ -109,7 +119,12 @@ export function classifyHand(landmarks) {
   const fingers = detectFingers(landmarks);
   const scale = handScale(landmarks);
   const pinchDistance = distance(landmarks[4], landmarks[8]) / scale;
-  const pinch = pinchDistance < 0.42 && fingers.thumb && fingers.index;
+  const othersOpen = fingers.middle || fingers.ring || fingers.pinky;
+  const indexAwayFromWrist = distance(landmarks[8], landmarks[0]) > 0.72 * scale;
+  const pinch = pinchDistance < 0.42 && (
+    (fingers.thumb && fingers.index)
+    || (pinchDistance < 0.36 && (othersOpen || indexAwayFromWrist))
+  );
   const extended = [fingers.thumb, fingers.index, fingers.middle, fingers.ring, fingers.pinky];
   const fingersUp = extended.filter(Boolean).length;
 

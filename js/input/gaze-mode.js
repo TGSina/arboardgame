@@ -72,7 +72,10 @@ export function createGazeMode({
         hints.setHover?.(null);
         return;
       }
-      lastPanelButton = null;
+      if (lastPanelButton !== null) {
+        lastPanelButton = null;
+        questPanel.setHoveredButton(null);
+      }
     }
 
     if (placement.state.phase !== 'playing' || isBlocked() || animator.busy || game.status().over) {

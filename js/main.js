@@ -213,7 +213,20 @@ const manipulation = new BoardManipulation({
   setBoardScale: content.setBoardScale
 });
 placement.setTheme(content.theme.scene);
-const debugHud = createDebugHud({ app, placement, dbg, content, hud });
+const debugHud = createDebugHud({
+  app,
+  placement,
+  dbg,
+  content,
+  hud,
+  getSelectionTelemetry: () => (
+    questHands?.connected
+      ? questHands.getSelectionTelemetry()
+      : handMode?.active
+        ? handMode.getSelectionTelemetry()
+        : null
+  )
+});
 const gameDialog = createGameDialog({
   element: el.gameDialog,
   title: el.gameTitle,

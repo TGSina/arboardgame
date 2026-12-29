@@ -1,10 +1,10 @@
 // Native Meta Quest 3 WebXR hand tracking (XRHand, 25 joints per hand).
-// Uses real 3D depth-tested joint spheres (1 InstancedMesh per hand) and shares
-// the same HandPointer + HandCursor workflow as Android Chrome MediaPipe mode.
+// Uses real 3D depth-tested joint spheres (1 InstancedMesh per hand), hand-size-normalized
+// pinch thresholds, dropout hold, panel-hover ownership, pointing dwell, and HandCursor.
 import * as THREE from 'three';
 import { colRowToSquare } from '../core/squares.js';
 import { localToSquare, SQUARE } from '../view/board.js';
-import { createHandPointer } from '../input/hand-pointer.js';
+import { createHandPointer, DROPOUT_HOLD_MS } from '../input/hand-pointer.js';
 
 const JOINT_NAMES = Object.freeze([
   'wrist',
@@ -15,10 +15,18 @@ const JOINT_NAMES = Object.freeze([
   'pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal', 'pinky-finger-tip'
 ]);
 
-const PINCH_ENTER_M = 0.028;
-const PINCH_EXIT_M = 0.044;
+const DEFAULT_PALM_SPAN_M = 0.085;
 const DEFAULT_RAY_LEN = 1.1;
+const MISS_FLASH_MS = 280;
 const NEG_Z = new THREE.Vector3(0, 0, -1);
+
+function normalizedPinchThresholds(palmSpan) {
+  const span = Number.isFinite(palmSpan) && palmSpan > 0.03 ? palmSpan : DEFAULT_PALM_SPAN_M;
+  return {
+    enter: THREE.MathUtils.clamp(span * 0.36, 0.024, 0.042),
+    exit: THREE.MathUtils.clamp(span * 0.54, 0.038, 0.062)
+  };
+}
 
 export function createQuestHands({
   app,
@@ -41,6 +49,9 @@ export function createQuestHands({
   const thumbPos = new THREE.Vector3();
   const indexPos = new THREE.Vector3();
   const wristPos = new THREE.Vector3();
+  const middleMcpPos = new THREE.Vector3();
+  const middleTipPos = new THREE.Vector3();
+  const ringTipPos = new THREE.Vector3();
   const rayDir = new THREE.Vector3();
   const localPoint = new THREE.Vector3();
   const dummy = new THREE.Object3D();
@@ -73,13 +84,22 @@ export function createQuestHands({
       rayLine,
       inputSource: null,
       connected: false,
-      pointer: createHandPointer({ dwellMs: 800, cooldownMs: 450 }),
-      prevPanelPinch: false
+      pointer: createHandPointer({ dwellMs: 900, cooldownMs: 450 }),
+      prevPanelPinch: false,
+      lastSeenAt: -Infinity,
+      holdingDropout: false,
+      lastRatio: Infinity,
+      lastPinchEnter: 0.031,
+      lastPinchExit: 0.046,
+      lastSurfaceHit: false,
+      lastDwellProgress: 0,
+      missUntil: 0
     };
   });
 
   let enabled = false;
   let activeHand = null;
+  let lastHoveredButton = null;
 
   for (const slot of hands) {
     slot.xrHand.addEventListener('connected', (event) => {
@@ -94,10 +114,16 @@ export function createQuestHands({
       slot.rayLine.visible = false;
       slot.pointer.reset();
       slot.prevPanelPinch = false;
+      slot.lastSeenAt = -Infinity;
+      slot.holdingDropout = false;
       if (activeHand === slot) {
         activeHand = null;
         handCursor?.hide();
         hints.setHover?.(null);
+      }
+      if (lastHoveredButton !== null) {
+        lastHoveredButton = null;
+        questPanel?.setHoveredButton(null);
       }
     });
   }
@@ -110,17 +136,26 @@ export function createQuestHands({
 
   function reset() {
     activeHand = null;
+    if (lastHoveredButton !== null) {
+      lastHoveredButton = null;
+      questPanel?.setHoveredButton(null);
+    }
     for (const slot of hands) {
       slot.jointsMesh.visible = false;
       slot.rayLine.visible = false;
       slot.pointer.reset();
       slot.prevPanelPinch = false;
+      slot.lastSeenAt = -Infinity;
+      slot.holdingDropout = false;
+      slot.lastSurfaceHit = false;
+      slot.lastDwellProgress = 0;
+      slot.missUntil = 0;
     }
     handCursor?.hide();
     hints.setHover?.(null);
   }
 
-  function handlePointerAction(slot, result) {
+  function handlePointerAction(slot, result, ts) {
     const { action, from, to } = result;
     if (!action || animator.busy || game.status().over || isBlocked()) return;
 
@@ -128,17 +163,31 @@ export function createQuestHands({
       if (!interaction.selectedSquare && interaction.canSelectPiece?.(to)) {
         interaction.tapPiece(to);
         slot.pointer.beginGrab(to);
+        log(`quest hand pinch-down grab ${to}`);
       } else {
         const piece = interaction.pieceAt?.(to);
-        if (piece) interaction.tapPiece(to);
-        else interaction.tapSquare(to);
+        const beforeSel = interaction.selectedSquare;
+        const ok = piece ? interaction.tapPiece(to) : interaction.tapSquare(to);
+        if (!beforeSel && !ok) {
+          slot.missUntil = ts + MISS_FLASH_MS;
+          log(`quest hand pinch miss ${to}`);
+        } else {
+          log(`quest hand pinch-down tap ${to}`);
+        }
       }
     } else if (action === 'drop' && from && to) {
       interaction.tapSquare(to);
+      log(`quest hand drop ${from}->${to}`);
     } else if (action === 'dwell' && to) {
       const piece = interaction.pieceAt?.(to);
-      if (piece) interaction.tapPiece(to);
-      else interaction.tapSquare(to);
+      const beforeSel = interaction.selectedSquare;
+      const ok = piece ? interaction.tapPiece(to) : interaction.tapSquare(to);
+      if (!beforeSel && !ok) {
+        slot.missUntil = ts + MISS_FLASH_MS;
+        log(`quest hand dwell miss ${to}`);
+      } else {
+        log(`quest hand dwell ${to}`);
+      }
     }
   }
 
@@ -166,6 +215,9 @@ export function createQuestHands({
       let hasThumb = false;
       let hasIndex = false;
       let hasWrist = false;
+      let hasMiddleMcp = false;
+      let hasMiddleTip = false;
+      let hasRingTip = false;
 
       for (const jointName of JOINT_NAMES) {
         const joint = hand.get?.(jointName);
@@ -182,6 +234,9 @@ export function createQuestHands({
         if (jointName === 'thumb-tip') { thumbPos.set(p.x, p.y, p.z); hasThumb = true; }
         else if (jointName === 'index-finger-tip') { indexPos.set(p.x, p.y, p.z); hasIndex = true; }
         else if (jointName === 'wrist') { wristPos.set(p.x, p.y, p.z); hasWrist = true; }
+        else if (jointName === 'middle-finger-metacarpal') { middleMcpPos.set(p.x, p.y, p.z); hasMiddleMcp = true; }
+        else if (jointName === 'middle-finger-tip') { middleTipPos.set(p.x, p.y, p.z); hasMiddleTip = true; }
+        else if (jointName === 'ring-finger-tip') { ringTipPos.set(p.x, p.y, p.z); hasRingTip = true; }
       }
 
       slot.jointsMesh.count = count;
@@ -189,13 +244,37 @@ export function createQuestHands({
       slot.jointsMesh.visible = count > 0;
 
       if (!hasThumb || !hasIndex || !hasWrist) {
+        if (slot.lastSeenAt > -Infinity && ts - slot.lastSeenAt <= DROPOUT_HOLD_MS) {
+          slot.holdingDropout = true;
+          if (slot === activeHand) focusedSlot = slot;
+          continue;
+        }
+        slot.holdingDropout = false;
         slot.rayLine.visible = false;
         slot.pointer.reset();
         continue;
       }
 
+      slot.lastSeenAt = ts;
+      slot.holdingDropout = false;
+
+      const palmSpan = hasMiddleMcp ? wristPos.distanceTo(middleMcpPos) : DEFAULT_PALM_SPAN_M;
+      const { enter, exit } = normalizedPinchThresholds(palmSpan);
       const pinchDist = thumbPos.distanceTo(indexPos);
-      const isPinching = slot.pointer.pinching ? pinchDist < PINCH_EXIT_M : pinchDist < PINCH_ENTER_M;
+      slot.lastPinchEnter = enter;
+      slot.lastPinchExit = exit;
+      slot.lastRatio = pinchDist / Math.max(1e-4, palmSpan);
+      const isPinching = slot.pointer.pinching ? pinchDist < exit : pinchDist < enter;
+
+      const indexDist = indexPos.distanceTo(wristPos);
+      const isPointing = !isPinching && (
+        (!hasMiddleTip && !hasRingTip)
+        || (
+          (!hasMiddleTip || indexDist > middleTipPos.distanceTo(wristPos) * 1.12)
+          && (!hasRingTip || indexDist > ringTipPos.distanceTo(wristPos) * 1.12)
+        )
+      );
+
       origin.copy(thumbPos).add(indexPos).multiplyScalar(0.5);
       rayDir.copy(origin).sub(wristPos);
       if (rayDir.lengthSq() < 1e-6) continue;
@@ -225,6 +304,7 @@ export function createQuestHands({
 
       if (boardHit && !focusedSlot) {
         focusedSlot = slot;
+        slot.lastSurfaceHit = true;
         slot.rayLine.scale.z = boardHit.distance;
         boardRoot.worldToLocal(localPoint.copy(boardHit.point));
         const squarePos = localToSquare(localPoint.x, localPoint.z);
@@ -237,9 +317,10 @@ export function createQuestHands({
           colFloat,
           rowFloat,
           pinchActive: isPinching,
-          allowDwell: false,
+          allowDwell: isPointing,
           timestamp: ts
         });
+        slot.lastDwellProgress = result.dwellProgress;
 
         hints.setHover?.(result.square);
         handCursor?.show({
@@ -248,15 +329,20 @@ export function createQuestHands({
           grabbing: result.grabbing,
           pinching: result.pinching,
           dwellProgress: result.dwellProgress,
-          showOrb: true
+          showOrb: true,
+          miss: ts < slot.missUntil
         });
-        handlePointerAction(slot, result);
+        handlePointerAction(slot, result, ts);
       } else if (slot === activeHand) {
-        slot.pointer.update({ square: null, pinchActive: isPinching, timestamp: ts });
+        slot.lastSurfaceHit = false;
+        slot.pointer.update({ square: null, pinchActive: isPinching, allowDwell: false, timestamp: ts });
       }
     }
 
-    if (hoveredButton) questPanel?.setHoveredButton(hoveredButton);
+    if (hoveredButton !== lastHoveredButton) {
+      lastHoveredButton = hoveredButton;
+      questPanel?.setHoveredButton(hoveredButton);
+    }
     if (focusedSlot) {
       activeHand = focusedSlot;
     } else if (activeHand) {
@@ -266,10 +352,30 @@ export function createQuestHands({
     }
   }
 
+  function getSelectionTelemetry() {
+    const slot = activeHand ?? hands[0];
+    return {
+      mode: 'quest-hand',
+      square: slot.pointer.hoverSquare,
+      gesture: slot.pointer.pinching ? 'pinch' : '',
+      ratio: slot.lastRatio,
+      pinchEnter: slot.lastPinchEnter,
+      pinchExit: slot.lastPinchExit,
+      pinching: slot.pointer.pinching,
+      grabbing: slot.pointer.grabbing,
+      dwellProgress: slot.lastDwellProgress,
+      surfaceHit: slot.lastSurfaceHit,
+      holdingDropout: slot.holdingDropout,
+      lastAction: slot.pointer.lastAction,
+      lastTarget: slot.pointer.lastTarget
+    };
+  }
+
   return {
     update,
     setEnabled,
     reset,
+    getSelectionTelemetry,
     hands,
     get enabled() { return enabled; },
     get connected() { return hands.some((h) => h.connected); }

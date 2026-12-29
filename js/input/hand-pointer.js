@@ -1,17 +1,42 @@
 // Pure hand/gaze pointer state machine: adaptive smoothing, square hysteresis,
-// pinch grab-and-drop, pinch-tap, and dwell activation. Zero DOM/THREE dependencies.
+// pinch grab-and-drop, pinch-tap, dwell with grace window, and drift-safe release.
+// Zero DOM/THREE dependencies.
 import { handScale } from './hand-gesture.js';
 
 const dist2D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const hasZ = (p) => Number.isFinite(p?.z);
 
-/** Normalized thumb-tip (4) to index-tip (8) distance relative to palm scale. */
+export const DEFAULT_PINCH_ENTER = 0.45;
+export const DEFAULT_PINCH_EXIT = 0.62;
+export const DROPOUT_HOLD_MS = 450;
+
+/**
+ * Normalized thumb-tip (4) to index-tip (8) distance relative to palm scale.
+ * Uses 3D distance when all reference landmarks supply finite z coordinates
+ * to reduce 2D foreshortening bias, falling back cleanly to 2D otherwise.
+ */
 export function pinchRatio(landmarks) {
   if (!Array.isArray(landmarks) || landmarks.length < 21) return Infinity;
+  const wrist = landmarks[0];
+  const middleMcp = landmarks[9];
   const thumb = landmarks[4];
   const index = landmarks[8];
   if (!thumb || !index || !Number.isFinite(thumb.x) || !Number.isFinite(thumb.y)
       || !Number.isFinite(index.x) || !Number.isFinite(index.y)) {
     return Infinity;
+  }
+  if (wrist && middleMcp && hasZ(wrist) && hasZ(middleMcp) && hasZ(thumb) && hasZ(index)) {
+    const scale3D = Math.max(1e-6, Math.hypot(
+      wrist.x - middleMcp.x,
+      wrist.y - middleMcp.y,
+      wrist.z - middleMcp.z
+    ));
+    const dist3D = Math.hypot(
+      thumb.x - index.x,
+      thumb.y - index.y,
+      thumb.z - index.z
+    );
+    return dist3D / scale3D;
   }
   return dist2D(thumb, index) / handScale(landmarks);
 }
@@ -55,9 +80,11 @@ export function resolveSquareWithHysteresis(colFloat, rowFloat, previousSquare, 
 
 export function createHandPointer({
   dwellMs = 800,
+  dwellGraceMs = 240,
   cooldownMs = 450,
-  pinchEnter = 0.42,
-  pinchExit = 0.56,
+  releaseSameCooldownMs = 120,
+  pinchEnter = DEFAULT_PINCH_ENTER,
+  pinchExit = DEFAULT_PINCH_EXIT,
   smoothMin = 0.24,
   smoothMax = 0.68,
   hysteresisMargin = 0.14
@@ -66,11 +93,16 @@ export function createHandPointer({
   let smoothY = null;
   let hoverSquare = null;
   let pinching = false;
+  let pendingPinchDown = false;
   let grabbing = false;
   let grabSquare = null;
+  let lastStableGrabSquare = null;
   let dwellSquare = null;
   let dwellStart = 0;
+  let dwellLostAt = null;
   let cooldownUntil = 0;
+  let lastAction = null;
+  let lastTarget = null;
 
   function resetSmoothing() {
     smoothX = null;
@@ -81,14 +113,19 @@ export function createHandPointer({
     resetSmoothing();
     hoverSquare = null;
     pinching = false;
+    pendingPinchDown = false;
     grabbing = false;
     grabSquare = null;
+    lastStableGrabSquare = null;
     dwellSquare = null;
     dwellStart = 0;
+    dwellLostAt = null;
     cooldownUntil = 0;
+    lastAction = null;
+    lastTarget = null;
   }
 
-  function smoothPoint(x, y) {
+  function smoothPoint(x, y, { maxAlpha = smoothMax } = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     if (smoothX === null || smoothY === null) {
       smoothX = x;
@@ -103,7 +140,8 @@ export function createHandPointer({
       return { x: smoothX, y: smoothY };
     }
     const t = Math.min(1, Math.max(0, (delta - 0.01) / 0.12));
-    const alpha = smoothMin + (smoothMax - smoothMin) * t;
+    const upper = Math.max(smoothMin, maxAlpha);
+    const alpha = smoothMin + (upper - smoothMin) * t;
     smoothX += (x - smoothX) * alpha;
     smoothY += (y - smoothY) * alpha;
     return { x: smoothX, y: smoothY };
@@ -117,11 +155,19 @@ export function createHandPointer({
     if (!square) return;
     grabbing = true;
     grabSquare = square;
+    lastStableGrabSquare = square;
   }
 
   function cancelGrab() {
     grabbing = false;
     grabSquare = null;
+    lastStableGrabSquare = null;
+  }
+
+  function clearDwell() {
+    dwellSquare = null;
+    dwellStart = 0;
+    dwellLostAt = null;
   }
 
   /**
@@ -165,24 +211,52 @@ export function createHandPointer({
     let dwellProgress = 0;
     const inCooldown = timestamp < cooldownUntil;
 
-    if (!wasPinching && pinching && !inCooldown && nextSquare) {
+    if (!wasPinching && pinching) {
+      if (!inCooldown && nextSquare) {
+        action = 'pinch-down';
+        to = nextSquare;
+        pendingPinchDown = false;
+        clearDwell();
+        cooldownUntil = timestamp + 160;
+      } else if (!nextSquare) {
+        // Avoid pinch-before-hover deadlock: defer pinch-down until pointer enters a square.
+        pendingPinchDown = true;
+      }
+    } else if (pinching && pendingPinchDown && !grabbing && !inCooldown && nextSquare) {
       action = 'pinch-down';
       to = nextSquare;
-      dwellSquare = null;
+      pendingPinchDown = false;
+      clearDwell();
       cooldownUntil = timestamp + 160;
     } else if (wasPinching && !pinching) {
+      pendingPinchDown = false;
       if (grabbing) {
         from = grabSquare;
-        to = nextSquare;
-        action = nextSquare && nextSquare !== grabSquare ? 'drop' : 'release-same';
+        // Prefer the last square held firmly before fingers started opening to avoid drift drops.
+        const releaseSquare = nextSquare === grabSquare
+          ? nextSquare
+          : (lastStableGrabSquare ?? nextSquare);
+        to = releaseSquare;
+        if (releaseSquare && releaseSquare !== grabSquare) {
+          action = 'drop';
+          cooldownUntil = timestamp + cooldownMs;
+        } else {
+          action = 'release-same';
+          cooldownUntil = timestamp + releaseSameCooldownMs;
+        }
         grabbing = false;
         grabSquare = null;
-        cooldownUntil = timestamp + cooldownMs;
+        lastStableGrabSquare = null;
       }
-      dwellSquare = null;
+      clearDwell();
+    } else if (pinching && grabbing && nextSquare) {
+      // Only update stable grab target when not already opening past pinchEnter (analog ratio).
+      const opening = pinchActive === null && Number.isFinite(pinchValue) && pinchValue > pinchEnter;
+      if (!opening) lastStableGrabSquare = nextSquare;
     }
 
     if (!action && allowDwell && !pinching && !grabbing && !inCooldown && nextSquare) {
+      dwellLostAt = null;
       if (dwellSquare !== nextSquare) {
         dwellSquare = nextSquare;
         dwellStart = timestamp;
@@ -192,14 +266,25 @@ export function createHandPointer({
         if (dwellProgress >= 1) {
           action = 'dwell';
           to = nextSquare;
-          dwellSquare = null;
-          dwellStart = 0;
-          dwellProgress = 0;
+          clearDwell();
           cooldownUntil = timestamp + cooldownMs;
         }
       }
-    } else if (!allowDwell || pinching || !nextSquare || inCooldown) {
-      dwellSquare = null;
+    } else if (pinching || grabbing || inCooldown) {
+      clearDwell();
+    } else if (dwellSquare !== null) {
+      // Grace window absorbs transient single-frame pose or surface-hit drops during dwell.
+      if (dwellLostAt === null) dwellLostAt = timestamp;
+      if (timestamp - dwellLostAt > dwellGraceMs) {
+        clearDwell();
+      } else if (dwellSquare === nextSquare) {
+        dwellProgress = Math.min(1, Math.max(0, (timestamp - dwellStart) / dwellMs));
+      }
+    }
+
+    if (action) {
+      lastAction = action;
+      lastTarget = to;
     }
 
     return {
@@ -221,9 +306,14 @@ export function createHandPointer({
     beginGrab,
     cancelGrab,
     reset,
+    pinchEnter,
+    pinchExit,
     get hoverSquare() { return hoverSquare; },
     get pinching() { return pinching; },
     get grabbing() { return grabbing; },
-    get grabSquare() { return grabSquare; }
+    get grabSquare() { return grabSquare; },
+    get pendingPinchDown() { return pendingPinchDown; },
+    get lastAction() { return lastAction; },
+    get lastTarget() { return lastTarget; }
   };
 }
