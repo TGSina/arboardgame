@@ -100,6 +100,19 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 }
 body.ar-active #overlay { visibility: visible; }
 body.ar-active #landing { display: none; }
+body.tabletop-active #overlay { visibility: visible; }
+body.tabletop-active #landing,
+body.tabletop-active #ARButton { display: none !important; }
+body.showcase-mode #landing,
+body.showcase-mode #ARButton,
+body.showcase-mode #overlay,
+body.showcase-mode #top,
+body.showcase-mode #controls,
+body.showcase-mode #hand-chip,
+body.showcase-mode #gaze-reticle,
+body.showcase-mode #promotion-dialog,
+body.showcase-mode #game-dialog,
+body.showcase-mode #info-sheet { display: none !important; }
 
 /* Pre-AR landing card (deep aubergine + warm cream typography, solid border) */
 #landing {
@@ -161,6 +174,22 @@ body.ar-active #landing { display: none; }
 #landing[data-state="fallback"] .landing-subtitle { color: #f08a6c; }
 .landing-card p { margin: 0 0 12px; font-size: 14px; line-height: 1.7; color: var(--cream); }
 .landing-hint { margin-bottom: 0 !important; font-size: 13px !important; color: var(--mute) !important; }
+.landing-3d-btn {
+  width: 100%;
+  margin: 2px 0 12px;
+  padding: 9px 16px;
+  border-radius: 12px;
+  border: 2px solid var(--plate-ink);
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: var(--w-title);
+  box-shadow: 0 3px 0 var(--plate-ink);
+}
+.landing-3d-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--plate-ink);
+}
 .landing-themes {
   display: flex;
   flex-wrap: wrap;

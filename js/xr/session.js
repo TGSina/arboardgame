@@ -11,14 +11,15 @@ export function createXRSession({
   shadowMapSize = 1024,
   xrFramebufferScale = 1,
   cameraAccess = false,
-  isQuest = false
+  isQuest = false,
+  showcase = false
 }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.01, 20);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x666677, 1.8));
 
   const renderer = new THREE.WebGLRenderer({ antialias, alpha: true });
-  renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(showcase ? 1 : Math.min(globalThis.devicePixelRatio || 1, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.xr.enabled = true;
   if (xrFramebufferScale !== 1 && typeof renderer.xr.setFramebufferScaleFactor === 'function') {
@@ -97,7 +98,7 @@ export function createXRSession({
     calls: 0, triangles: 0, geometries: 0, textures: 0, heapMB: null,
     shadowUpdates: 0
   };
-  let lastTs = 0, windowStart = 0, windowMax = 0;
+  let lastTs = 0, windowStart = 0, windowMax = 0, lastShowcaseRender = -Infinity;
 
   const frameCbs = [], tickCbs = [], afterCbs = [], startCbs = [], endCbs = [], hitReadyCbs = [], visCbs = [];
   let hitRequested = false;
@@ -197,6 +198,11 @@ export function createXRSession({
       for (const cb of frameCbs) cb(ts, frame, refSpace);
     }
     for (const cb of tickCbs) cb(ts);
+
+    if (showcase && ts - lastShowcaseRender < 1000 / 30) {
+      return;
+    }
+    if (showcase) lastShowcaseRender = ts;
 
     if (renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate) {
       perf.shadowUpdates++;

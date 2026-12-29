@@ -4,6 +4,7 @@ import { DEBUG_LAYER_UPDATE_MS, FLAGS, SCALE, TAP_DEDUPE_MS } from './config.js'
 import { createXRSession } from './xr/session.js';
 import { checkARSupport } from './xr/support.js';
 import { createPlacement } from './xr/placement.js';
+import { createTabletopFallback } from './xr/tabletop-fallback.js';
 import { createQuestPanel } from './xr/quest-panel.js';
 import { createQuestControllers } from './xr/quest-controllers.js';
 import { createQuestHands } from './xr/quest-hands.js';
@@ -45,7 +46,8 @@ setLocale(FLAGS.locale ?? getLocale(), { persist: Boolean(FLAGS.locale) });
 document.body?.classList?.toggle('reduced', settings.get('reducedMotion'));
 const el = {
   landing: $('landing'), landingHeading: $('landing-heading'), landingLang: $('btn-landing-lang'),
-  landingTitle: $('landing-title'), landingMessage: $('landing-message'), landingThemes: $('landing-themes'), landingHint: $('landing-hint'),
+  landingTitle: $('landing-title'), landingMessage: $('landing-message'), landingThemes: $('landing-themes'),
+  btnPlay3d: $('btn-play-3d'), landingHint: $('landing-hint'),
   overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'),
   turn: $('turn-indicator'), turnLabel: $('turn-label'), selectedPiece: $('selected-piece'), hud: $('hud'),
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
@@ -71,23 +73,30 @@ const sound = createSoundEffects({
     hud.flashStatus(message);
   }
 });
-sound.setMuted(!settings.get('sound'));
+sound.setMuted(FLAGS.showcase || !settings.get('sound'));
 const app = createXRSession({
   overlay: el.overlay,
   log: hud.log,
   antialias: FLAGS.antialias,
   shadowMapSize: FLAGS.shadowMapSize,
   xrFramebufferScale: FLAGS.xrFramebufferScale,
-  cameraAccess: !FLAGS.quest && settings.get('handMode'),
-  isQuest: FLAGS.quest
+  cameraAccess: !FLAGS.quest && !FLAGS.showcase && settings.get('handMode'),
+  isQuest: FLAGS.quest,
+  showcase: FLAGS.showcase
 });
+let tabletop = null;
 function refreshSupportBanner() {
   checkARSupport().then((support) => {
     if (!el.landing) return;
     el.landing.dataset.state = support.supported ? 'supported' : 'fallback';
     el.landingTitle.textContent = support.title;
     el.landingMessage.textContent = support.message;
-    if (!support.supported) hud.log(`ar fallback (${support.code})`);
+    if (!support.supported) {
+      hud.log(`ar fallback (${support.code})`);
+      if (!FLAGS.showcase && !app.session && !tabletop?.active) {
+        tabletop?.enter();
+      }
+    }
   });
 }
 refreshSupportBanner();
@@ -127,7 +136,7 @@ function statusText(status, san) {
   return statusSentence(status, san);
 }
 function syncGameControls(status = game.status()) {
-  const playing = placement?.state.phase === 'playing';
+  const playing = placement?.state.phase === 'playing' || tabletop?.active;
   el.resign.hidden = !playing || status.over;
   el.newGame.hidden = !playing || !status.over;
 }
@@ -216,6 +225,30 @@ const manipulation = new BoardManipulation({
   boardRoot: content.boardRoot,
   setBoardScale: content.setBoardScale
 });
+tabletop = createTabletopFallback({
+  app,
+  placement,
+  content,
+  showcase: FLAGS.showcase,
+  onEnter({ showcase }) {
+    document.body?.classList?.add('tabletop-active');
+    if (showcase) {
+      document.body?.classList?.add('showcase-mode');
+      sound.setMuted(true);
+      hud.log('showcase mode active');
+      return;
+    }
+    el.reset.hidden = true;
+    el.mode.hidden = true;
+    el.resetTransform.hidden = true;
+    updateGameStatus(game.status());
+    hud.log('3D tabletop mode active');
+  },
+  onExit() {
+    document.body?.classList?.remove('tabletop-active', 'showcase-mode');
+  }
+});
+tabletop.attachWheel(el.touchpad);
 placement.setTheme(content.theme.scene);
 const debugHud = createDebugHud({
   app,
@@ -372,6 +405,7 @@ gazeMode.setEnabled(settings.get('gazeMode'));
 // ---- state
 let gestures;
 function handleInput(kind, x, y) {
+  if (FLAGS.showcase) return;
   const now = performance.now();
   if (now - lastTapTime < TAP_DEDUPE_MS || gestures.recentlyGestured()) return;
   lastTapTime = now;
@@ -386,16 +420,23 @@ function handleInput(kind, x, y) {
 gestures = setupGestures(el.touchpad, {
   onTap: (x, y) => handleInput('dom', x, y),
   onDragStart: (x, y) => {
-    if (editMode && !animator.busy && !modalBlocked()) manipulation.beginDrag(x, y);
+    if (tabletop.active && !FLAGS.showcase && !animator.busy && !modalBlocked()) tabletop.beginOrbit(x, y);
+    else if (editMode && !animator.busy && !modalBlocked()) manipulation.beginDrag(x, y);
   },
   onDrag: (x, y) => {
-    if (editMode && !animator.busy && !modalBlocked()) manipulation.dragTo(x, y);
+    if (tabletop.active && !FLAGS.showcase && !animator.busy && !modalBlocked()) tabletop.orbitTo(x, y);
+    else if (editMode && !animator.busy && !modalBlocked()) manipulation.dragTo(x, y);
   },
-  onDragEnd: () => manipulation.endDrag(),
+  onDragEnd: () => {
+    tabletop.endOrbit();
+    manipulation.endDrag();
+  },
   onPinchStart: (gesture) => {
     if (animator.busy || modalBlocked()) return;
+    tabletop.endOrbit();
     manipulation.endDrag();
-    if (editMode) {
+    if (tabletop.active) pinchBase = 1;
+    else if (editMode) {
       manipulation.startTransform();
       manipulation.beginDrag(gesture.centerX, gesture.centerY);
     }
@@ -403,14 +444,20 @@ gestures = setupGestures(el.touchpad, {
   },
   onTransform: ({ ratio, angleDelta, centerX, centerY }) => {
     if (animator.busy || modalBlocked()) return;
-    if (editMode) {
+    if (tabletop.active) {
+      tabletop.zoomBy(ratio / pinchBase);
+      pinchBase = ratio;
+    } else if (editMode) {
       manipulation.dragTo(centerX, centerY);
       manipulation.transform({ ratio, angleDelta });
     } else {
       content.setBoardScale(pinchBase * ratio);
     }
   },
-  onPinchEnd: () => manipulation.endDrag()
+  onPinchEnd: () => {
+    tabletop.endOrbit();
+    manipulation.endDrag();
+  }
 });
 if (controller) controller.addEventListener('select', () => handleInput('xr'));
 
@@ -418,14 +465,17 @@ if (controller) controller.addEventListener('select', () => handleInput('xr'));
 document.querySelectorAll('#controls button').forEach((b) =>
   b.addEventListener('beforexrselect', (e) => e.preventDefault()));
 
-const zoom = (factor) => hud.flashStatus(
-  L(
-    `مقیاس صفحه ×${num(content.setBoardScale(content.boardRoot.scale.x * factor).toFixed(2))}`,
-    `Board scale ×${content.setBoardScale(content.boardRoot.scale.x * factor).toFixed(2)}`
-  )
-);
+const zoom = (factor) => {
+  if (tabletop.active) {
+    tabletop.zoomBy(factor);
+    return;
+  }
+  const next = content.setBoardScale(content.boardRoot.scale.x * factor).toFixed(2);
+  hud.flashStatus(L(`مقیاس صفحه ×${num(next)}`, `Board scale ×${next}`));
+};
 el.zoomIn.addEventListener('click', () => zoom(SCALE.STEP));
 el.zoomOut.addEventListener('click', () => zoom(1 / SCALE.STEP));
+el.btnPlay3d?.addEventListener('click', () => tabletop.enter());
 el.reset.addEventListener('click', () => placement.reset());
 el.mode.addEventListener('click', () => {
   setEditMode(!editMode);
@@ -604,6 +654,7 @@ function syncStaticLocale() {
   document.title = L('شطرنج واقعیت افزوده', 'AR Chess');
   if (el.landingHeading) el.landingHeading.textContent = L('شطرنج واقعیت افزوده', 'AR Chess');
   if (el.landingLang) el.landingLang.textContent = L('EN', 'فارسی');
+  if (el.btnPlay3d) el.btnPlay3d.textContent = L('بازی سه‌بعدی (بدون دوربین)', 'Play in 3D');
   if (el.landingHint) {
     el.landingHint.textContent = L(
       'شطرنج دونفره روی هر میز یا سطح صاف. پس از گذاشتن صفحه، با دکمه ویرایش می‌توانید صفحه را بکشید، بچرخانید و اندازه آن را تغییر دهید.',
@@ -689,6 +740,7 @@ app.onXRFrame((ts, frame, refSpace) => {
   }
 });
 app.onTick((ts) => {
+  tabletop.update(ts);
   const animating = animator.update(ts);
   hints.update(ts);
   if (placement.group.visible && content.consumeShadowDirty(animating)) {
@@ -708,6 +760,7 @@ app.onVisibilityChange((hidden) => {
 
 // ---- session lifecycle
 app.onSessionStart(() => {
+  tabletop.exit();
   document.body.classList.add('ar-active');
   placement.reset();
   hud.log('session started');
@@ -730,3 +783,6 @@ addEventListener('error', (e) => hud.log('ERR ' + e.message));
 addEventListener('unhandledrejection', (e) => hud.log('PROMISE ' + (e.reason?.message || e.reason)));
 
 setDebug(FLAGS.debug || FLAGS.selectionDebug);
+if (FLAGS.showcase || FLAGS.mode3d) {
+  tabletop.enter();
+}

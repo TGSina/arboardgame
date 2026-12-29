@@ -6,7 +6,7 @@ Query options are case-sensitive. Add them after the page name with `?`, and joi
 
 | Option | Effect |
 | --- | --- |
-| `debug=1` | Starts the debug HUD and debug visual layers. The Debug button can toggle them while the app is running. Enables the debug-only `fen` loader. |
+| `debug=1` | Starts the debug HUD and debug visual layers (including `sel[...]:` hand/Quest selection telemetry). The Debug button can toggle them while the app is running. Enables the debug-only `fen` loader. |
 | `selectionDebug=1` | Highlights selected squares in yellow and logs the tapped square and its occupant. Also starts the debug HUD/layers and enables `fen`. |
 | `fen=<position>` | Loads a chess position in FEN notation for testing end conditions and board positions. It is read only when `debug=1` or `selectionDebug=1` is also present. Invalid FEN is logged and the standard starting position is used. Encode spaces and reserved URL characters. |
 | `xrlayers=1` | A/B test for the WebXR projection-layers path. It disables the Android Chrome compatibility workaround that otherwise removes projection-layer APIs when available. Use the default (omit this option) for the workaround path. |
@@ -22,6 +22,9 @@ Query options are case-sensitive. Add them after the page name with `?`, and joi
 | `handgpu=1` | Asks MediaPipe for its GPU delegate instead of the default CPU delegate. Try it only if hand detection on Android feels slow; GPU + AR rendering may compete and some devices fail to initialize it (the app falls back to CPU). |
 | `gaze=1\|0` | Pre-enables (`1`) or disables (`0`) hands-free **Gaze dwell** selection (screen-center reticle, 0.8 s dwell). Also toggleable in the **Settings** sheet (foundation for Stereo AR / VR Box mode and hands-free fallback). |
 | `stereo=1` | Reserves the Stereo AR / VR Box mode flag (documented in `docs/PLATFORM_MATRIX.md`; side-by-side stereo rendering is scheduled after M8). |
+| `mode=3d` | Launches the non-AR 3D tabletop view directly (also auto-enabled when WebXR `immersive-ar` is unsupported). Drag to orbit, pinch or scroll wheel to zoom, tap squares to play. |
+| `showcase=1` | Enables Contract 43 `CS-35` live-preview embed mode: hides all HUD/controls/dialogs, mutes audio, caps pixel ratio at `1×` and rendering at `≤ 30 fps`, and gently orbits the centered 3D board. |
+| `host=<origin>` | Dormant unless set. Enables the Contract 43 `postMessage` (`{ m3: 1 }`) bridge (`js/net/host-link.js`) strictly pinned to `<origin>`. Standalone play is unchanged when omitted. |
 
 Examples:
 

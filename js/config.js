@@ -51,7 +51,11 @@ export const FLAGS = Object.freeze({
   gaze: query.get('gaze') === '1',
   hasGazeFlag: query.has('gaze'),
   // ?stereo=1 reserved for passive VR Box stereo AR mode
-  stereo: query.get('stereo') === '1'
+  stereo: query.get('stereo') === '1',
+  // ?mode=3d launches the non-AR 3D tabletop view directly
+  mode3d: query.get('mode') === '3d',
+  // ?showcase=1 enables 3miz Contract 43 CS-35 embed mode (no HUD, muted, 1x DPR, <=30 fps)
+  showcase: query.get('showcase') === '1'
 });
 
 export const SCALE = Object.freeze({ MIN: 0.4, MAX: 3, STEP: 1.15 });
