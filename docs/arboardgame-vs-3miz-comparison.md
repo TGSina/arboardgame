@@ -8,10 +8,10 @@ This document compares our current repository (`ARBoardGame`, an AR Chess protot
 
 | Dimension | ARBoardGame (Current Prototype) | 3miz Platform & Games | Compatibility Gap / Opportunity |
 |---|---|---|---|
-| **Purpose** | Single-device local pass-and-play AR Chess prototype (Android WebXR + Meta Quest 3) | Full multiplayer board-game platform + 23 games (flagship `chess` slot exists in `HeroCarousel.tsx`, no chess game yet) | **High synergy:** AR Chess can fill 3miz's missing Chess game *and* serve as the shared WebXR AR blueprint for 3miz board games |
+| **Purpose** | Single-device local pass-and-play AR Chess prototype (Android WebXR + Meta Quest 3) | Full multiplayer board-game platform + 23 repo games (plus Chess & backgammon built bundles referenced in `KNOWN_ISSUES.md` `S2`/`S16` and `HeroCarousel.tsx:28`, with no source in the snapshot) | **High synergy:** Confirm ownership with 3miz — AR Chess can either upgrade 3miz's existing built Chess client/bundle *or* serve as the shared WebXR AR blueprint for 3miz board games |
 | **Languages** | Vanilla ES Modules (`.js`) + JSDoc, Node ESM tests (`.mjs`) | TypeScript across platform, SDKs, web app, and games (`@3miz/*`) | Pure JS modules work directly or can stay ESM while adding a thin TypeScript/bundle wrapper if packaged for 3miz |
 | **Build & Dependencies** | Zero build step (`importmap`), vendored `three@0.186.1`, `chess.js@1.4.0`, `@mediapipe/tasks-vision@1.2.3` in `lib/` | Vite + pnpm/npm workspaces; **5 games already use `three@0.186.1`** + `gsap` + `@3miz/game-ui` + `@3miz/game-client` | **Exact Three.js version match (`0.186.1`)!** No engine mismatch |
-| **Rules Architecture** | `js/core/game.js` — pure JS, zero DOM/Three/XR deps, serializes FEN/PGN, emits typed events, 73 tests pass | `server/rules.ts` pure deterministic rules shared between server (`GameDef`) and client previews | **Very clean match:** `core/game.js` is already headless and deterministic |
+| **Rules Architecture** | `js/core/game.js` — pure JS, zero DOM/Three/XR deps, serializes FEN/PGN, emits typed events, 88+ tests pass | `server/rules.ts` pure deterministic rules shared between server (`GameDef`) and client previews | **Very clean match:** `core/game.js` is already headless and deterministic |
 | **Rendering** | Three.js WebGL (`alpha: true`) + WebXR (`immersive-ar`, `hit-test`, `anchors`, `dom-overlay`) + on-demand `PCFShadowMap` | PixiJS 8 (most games) or Three.js `0.186.1` (`ludo`, `snakes-ladders`, `brass`, `china-town`, `splendor`) in an `<iframe>` | `alpha: true` + meter-scale `boardRoot` + WebXR session layer are unique to us and reusable for 3miz |
 | **UI / UX & Theme** | English-only LTR, `system-ui`, generic white pills (`#fff`), dark `#101014` landing, cyan AR accents (`#00e5ff`/`#7be8ff`), cream/brown/forest dialogs (`#f5ecd0`/`#5a381c`/`#254f39`) | Bilingual `fa` (RTL, Persian digits) + `en` (LTR), `IRANYekanX`/`Vazirmatn`, warm paper (`#fffcf4`/`#f4f1e9`) & deep aubergine (`#120d1a`/`#1a1523`/`#2a2140`), brand violet `#6c3df0`, solid pop shadows, unified sheets & `Coach` | **Largest UI/UX gap:** Our HUD, typography, icons, dialogs, landing card, and color tokens do not match 3miz yet |
 | **Platform Integration** | Standalone `index.html`, URL query flags (`?debug=1`, `?hands=1`, etc.), no networking | `<iframe>` Contract 43 (`postMessage` `{ m3: 1 }`), Contract 40 server, `manifest.json` + `game.json` bundle | Needs `HostLink` adapter (`init`, `state`, `cmd`, `end_ui`), `manifest.json`/`game.json`, and `xr-spatial-tracking` iframe permission |
@@ -35,12 +35,12 @@ This document compares our current repository (`ARBoardGame`, an AR Chess protot
 - **Comparison:**
   - Our one-way data flow (`touch/hand -> intent -> core/game.js -> events -> view/* & ui/*`) mirrors 3miz's `cmd -> server/rules -> state/events -> Director -> world & Hud`.
   - **Missing in our repo:** A `HostLink` abstraction separating "local hot-seat engine" from "3miz iframe `postMessage` host (`state` / `cmd` / `ack` / `init` / `end_actions`)", and a deterministic `Director` queue for replayed/remote moves.
-  - **Missing in 3miz:** `apps/web/src/pages/TablePage.tsx` and `contracts/43-game-client-sdk.md` currently render `<iframe sandbox="allow-scripts allow-same-origin" allow="autoplay; fullscreen" />` without `xr-spatial-tracking` (needed for WebXR inside an iframe) or `camera` (needed for `?hands=1`).
+  - **Missing in 3miz:** `apps/web/src/pages/TablePage.tsx:798-799` and `contracts/43-game-client-sdk.md` currently render `<iframe sandbox="allow-scripts allow-same-origin" allow="autoplay; fullscreen" />` without `gamepad`, `xr-spatial-tracking` (needed for WebXR inside an iframe), or `camera` (needed for `?hands=1`).
 
 ### 2.2 Testing & Quality Gates
-- **Ours:** `npm test` runs `node --test tests/*.test.mjs` — **73 passing unit/integration tests** covering rules/perft, squares, pieces, GLB loading, gestures, manipulation, interaction, Quest workflow, sound effects, stability, and M8.1 hand capture/gestures.
+- **Ours:** `npm test` runs `node --test tests/*.test.mjs` — **88+ passing unit/integration tests** covering rules/perft, squares, pieces, GLB loading, gestures, manipulation, interaction, Quest workflow, sound effects, stability, and M8 hand tracking/pointer/gaze.
 - **3miz:** `node --test --import tsx`, `python3 tools/contract-test/contract_test.py` (JSON Schema + JCS + probe oracle), `npm run check:icons`, and headless Playwright `tools/ui-audit` across phone portrait (`347×553`), phone landscape (`640×280`), tablet, and desktop in `fa` and `en`.
-- **Gap:** We have no automated RTL/Persian UI layout check or viewport matrix check (`347×553`, `640×280`), and no 3miz contract/manifest validation yet.
+- **Gap:** We have no automated RTL/Persian UI layout check or viewport matrix check (`347×553`, `640×280`); local schema validation for draft `manifest.json`/`game.json` is added in P4.
 
 ---
 
@@ -89,7 +89,7 @@ This document compares our current repository (`ARBoardGame`, an AR Chess protot
 
 ## 5. Summary of Strengths We Should Preserve
 
-1. **Pure headless `core/game.js`:** Already passes 73 tests and matches 3miz's strict separation of rules from rendering.
+1. **Pure headless `core/game.js`:** Already passes 88+ tests and matches 3miz's strict separation of rules from rendering.
 2. **Same Three.js version (`0.186.1`):** Directly compatible with 3miz's 3D games (`ludo`, `snakes-ladders`, `brass`, `china-town`, `splendor`).
-3. **Mobile AR performance hygiene:** Pooled `InstancedMesh` hints, on-demand shadow map updates, GLB budget (< 5 MB, `chess-set.glb` is ~376 KB), `xr-compat.js` workaround, and Meta Quest 3 controller workflow.
+3. **Mobile AR performance hygiene:** Pooled `InstancedMesh` hints, on-demand shadow map updates, GLB budget (`CS-33` compressed initial transfer <= 3 MiB; raw `assets/models/chess-set.glb` is `535,308` bytes, `lib/fonts` is `384K`, `lib/three` is `7.8M`, and optional `lib/mediapipe` is `23M` — lazy-loaded only when hand tracking is enabled), `xr-compat.js` workaround, and Meta Quest 3 controller workflow.
 4. **Local zero-network assets:** Self-contained `lib/` and Web Audio synthesis fit 3miz's strict `connect-src 'self'` CSP and offline-play model (`CS-36`).

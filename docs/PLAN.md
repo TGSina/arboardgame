@@ -26,7 +26,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 **Goal:** Align visual language (colors, fonts, borders, shadows, buttons, dialogs) with 3miz without altering any AR or chess behavior.
 **Work:**
 - Vendor open-source `Vazirmatn` (`woff2`) into `lib/fonts/` (and hook `IRANYekanX` CSS font-face for 3miz deployment without shipping proprietary font files outside 3miz's licensed origin).
-- Create `css/tokens-3miz.css` defining 3miz light/dark/in-game HUD tokens (`--m3-ink`, `--m3-paper`, `--m3-paper-2`, `--m3-accent`, `--m3-gold`, `--m3-danger`, `--m3-good`, `--m3-brand`, `--m3-pop`, `--m3-line`) and `applyTheme(themeObj)` support matching `@3miz/game-ui/hud`.
+- CSS tokens live in `css/style.css` (custom properties `--page-bg`, `--surface`, `--plate`, `--paper`, `--ink`, `--accent`, `--gold`, `--danger`, `--good`, `--line`, `--pop`) with `applyTheme(themeObj)` in `js/theme/themes.js` matching `@3miz/game-ui/hud`. *(Note: no separate `css/tokens-3miz.css` file was created.)*
 - Restyle `#landing`, `#controls`, `#turn-indicator`, `#status`, `#promotion-dialog`, `#game-dialog`, and `#hand-chip` using 3miz ink outlines, pop-shadow press feedback, and non-pure-black/white surfaces.
 - Add 3D board & piece **Theme Presets** (`js/view/themes.js` + `?theme=` URL flag):
   - `3miz-walnut` (default 3miz look: warm walnut/ivory `#b98a55` / `#f3e6c8` + `#1b1229` ink outlines)
@@ -112,3 +112,20 @@ The following items from the original `docs_pre/PLAN.md` (M3–M7.1 hardware ver
 ### M9: Online Multiplayer & 3miz Backend Finalization ⬜
 *(Moved from `docs_pre/PLAN.md` M9 — now unified with P4/P5 above)*
 - Integrate `game.serialize()` / event stream with 3miz's `net/transport` (`HostLink` + Socket.IO/NATS via `apps/web`), server-authoritative validation, reconnect via FEN/PGN/snapshots, and per-player local AR board placement synchronized over the shared table state.
+
+---
+
+## 3. Safe Standalone Work vs. Blocked on 3miz Team (2026-12-29)
+**Safe to implement & test directly in this repo (no 3miz team confirmation needed):**
+- Selected-piece name readout (DOM `#selected-piece` + Quest 3D panel + bilingual piece labels) and hand/pinch/index/Quest selection hardening + diagnostic telemetry.
+- P2 leftovers: missing Persian gesture labels, `isolate()` / `cleanName()`, Persian separator cleanup, theme-safe sticky sheet footer gradient, partial/kebab-case `applyTheme()`, persisted first-time Coach tips, dormant `end_ui` result slots in `#game-dialog`, and doc sync.
+- P3: `js/xr/tabletop-fallback.js` non-AR 3D tabletop mode (`?mode=3d` or auto when `immersive-ar` is unsupported) + `?showcase=1` (`CS-35`).
+- P4 (client-side dormant only): `js/net/host-link.js` (`?host=<origin>` gated), local mock host tests, draft `manifest.json` + `game.json` validated locally against snapshot JSON Schemas (placeholder `game_id` & URLs).
+
+**Wait for 3miz teammates / developers before implementing:**
+- Existing built Chess bundle / `game_id` ownership (`S2` / `S16`) and whether AR Chess replaces or ships alongside it.
+- Production Contract 43 details after `v11.38` (`cmd_failed` emission, `voice` payloads, `end_actions` offers, `reveal.ts`).
+- Host-side edits in 3miz `apps/web/src/pages/TablePage.tsx` (`<iframe allow="... gamepad xr-spatial-tracking camera">` and optional top-level AR tab handoff).
+- Production `g.3miz.ir` packaging/CSP, `kind: "source" | "image"`, `IRANYekanX` licensing, and `lib/mediapipe` (23M) lazy-hosting vs `CS-33` 3 MiB transfer budget.
+- Monetization/SKUs, catalog store art & marketing copy, social/voice backend hooks, `OFFLINE_GAMES` / `live_display.board_games` enrollment.
+- P5 authoritative multiplayer server (`server/*`) and Contract 60 conformance against the real 3miz stack.

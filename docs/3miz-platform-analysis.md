@@ -59,7 +59,7 @@
 
 ## 3. Complete Inventory of Games in 3miz
 
-3miz contains **1 built-in game** (`games/ludo`), **1 starter template** (`templates/game-bundle` — Tic-Tac-Toe / دوز), and **22 games under `contrib/`** (21 with `manifest.json`/`game.json`, plus `six-nimmt` which is an early WIP folder without manifest files). Notice that `apps/web/src/components/HeroCarousel.tsx` also includes a placeholder flagship slide for **`chess` (`شطرنج`)**, which does **not** exist in `games/` or `contrib/` yet.
+3miz contains **1 built-in game** (`games/ludo`), **1 starter template** (`templates/game-bundle` — Tic-Tac-Toe / دوز), and **22 games under `contrib/`** (21 with `manifest.json`/`game.json`, plus `six-nimmt` which is an early WIP folder without manifest files). Notice that `apps/web/src/components/HeroCarousel.tsx:28` includes a flagship slide for **`chess` (`شطرنج`)**, and `KNOWN_ISSUES.md:29` (`S2`) and `:42` (`S16`) confirm that **Chess already exists in 3miz as a built bundle** whose source is simply absent from this snapshot repository (alongside backgammon and an older Ludo bundle).
 
 | Folder | Game ID | Ver | Title (FA / EN) | Players | Categories | Brand Color | Packs / Themes | Client Render Stack |
 |---|---|---|---|---|---|---|---|---|
@@ -115,3 +115,39 @@
   - Games apply runtime CSS tokens via `applyTheme()` and load optional pack assets (`theme.json`, shaders, textures) from `init.packs`.
   - **Color discipline:** Pieces/tokens/rims wear the **owner's seat color** (or team/side color), never color alone (always paired with shape, icon, or label for color-blindness accessibility).
 - **Phone portrait first:** Tested down to real iframe sizes (`~347×553` portrait, `~640×280` landscape), non-selectable text (`user-select: none`), safe-area insets (`env(safe-area-inset-*)`), RTL + Persian digits when `locale === "fa"`, `Director` scene grouping so fast replays/reconnects snap cleanly, and `hostReady({ endUi: true })` so the game's own result sheet integrates `rematch`, `replay`, `new_game`, `buy`, and `back`.
+
+---
+
+## 5. Snapshot Contract 43 Wire Reality & Recent Changelog (`v11.31`–`v11.38`)
+
+### 5.1 Wire Details Observed in `TablePage.tsx` & `sdk/game-client/src/iframe.ts`
+Where the actual snapshot code diverges from or clarifies the Contract 43 markdown prose:
+- **Iframe URL (`apps/web/src/pages/TablePage.tsx:453`):** Passes `?host=<origin>&locale=<locale>`.
+- **`init` payload (`TablePage.tsx:560-562`):** Sends `packs: []`, `theme: { accent: "#6c3df0" }`, `sound: true`, and `server_offset_ms: offset`.
+- **Commands (`TablePage.tsx:602`, `iframe.ts:87`):** Reads `m.cmd_type` (NOT `m.type`, which carries `"cmd"`).
+- **Command reply (`TablePage.tsx:604`, `iframe.ts:80`):** Emits `cmd_sent`. `cmd_failed` is **never emitted** by `TablePage.tsx` in this snapshot, though `iframe.ts:80` listens for it defensively.
+- **Iframe permissions (`TablePage.tsx:798-799`):** Renders `<iframe sandbox="allow-scripts allow-same-origin" allow="autoplay; fullscreen" />` — currently missing `gamepad`, `xr-spatial-tracking`, and `camera`.
+- **Voice (`TablePage.tsx:490-516, 565, 638, 650`):** Implements `voice` (host → game) and `voice_join` (game → host).
+- **Stickers / anchors (`TablePage.tsx:605, 610`):** Handles `seat_anchors` and `play_sticker`.
+
+### 5.2 Notable Platform Changelog Milestones (`v11.31`–`v11.38`)
+- **`v11.31` (2026-11-09):** Replaced rial/toman wallets with whole **3miz coins** (welcome gift **45 coins**; legacy `price_irr` still read during transition).
+- **`v11.32` (2026-11-10):** Lobby rules and reading gate display `modes[].description` rule-by-rule.
+- **`v11.36` (2026-11-15):** Rebuilt Auth (`AuthShell`), `/games` grid, GamePage, and Home; enforced strict **4 font weights** max `700` on those pages.
+- **`v11.37` (2026-11-22):** Unified 4-option turn-time selector, automatic activation of owned/free packs when a mode requires one, and `voice`/`voice_join` host events.
+- **`v11.38` (2026-11-22):** Added `sdk/game-client/src/reveal.ts` (`installReveal()`) so images fade in only once decoded ("no torn pictures").
+
+---
+
+## 6. Live `https://3miz.ir/` vs. Local Snapshot (2026-12-29)
+
+> **Verification method note:** Direct HTTP requests (`curl`) to `https://3miz.ir/` were blocked/empty inside this sandbox environment, so live comparison relied strictly on **indexed web-search snippets** (`search_web`, `domain: "3miz.ir"` / `site:3miz.ir`) — NOT live DOM, header, network, or bundle inspection.
+
+| Area | Local Snapshot (`docs_pre/3miz_platform/3miz-platform-zip/`) | Live `https://3miz.ir/` (Search Snippets) | Status |
+|---|---|---|---|
+| **Site live status** | `KNOWN_ISSUES.md` `S3` (2026-10-26) said `3miz.ir` was not live yet | `3miz.ir` is live and indexed | Changed since snapshot |
+| **Positioning & PWA** | Browser-based Persian-first multiplayer board games, no VPN/install, PWA | Confirmed in snippets (free core play, Iranian servers, add-to-home-screen PWA) | Confirmed live |
+| **Store path & coins** | Store page at `/store` (file is `Shop.tsx`, not `/shop`); `v11.31` coins + 45 welcome coins | `/store` ("فروشگاه"), 3miz coins for skins/packs/expansions/frames/banners/stickers, host-owns-expansion shares table | Store/coins confirmed; exact `45` welcome amount only verified in local `CHANGELOG.md` |
+| **Content origin & contact** | `g.3miz.ir`, `hello@3miz.ir`, `@semiz_ir` | `g.3miz.ir` (e.g., Coup Royale), `hello@3miz.ir`, `@semiz_ir` | Confirmed live |
+| **Catalog games** | 21 manifest games in `contrib/` + built-in `ludo` + built Chess/backgammon bundles | Catan, Ticket to Ride, Splendor, Azul, Coup, Risk, Monopoly, Ludo/Mench, Snakes & Ladders, One Card, Explosive Kittens, Love Letter, Flip 7 | Confirmed for those titles |
+| **Unverified live** | `Privacy.tsx` (`90 days` account records, `2 years` taste records, voice metadata only), `/cafes`, `/offline/*`, `citadels`, `codenames`, `seven-wonders-duel`, `china-town`, `brass`, Chess bundle | `/privacy` exists, but exact retention wording, `/cafes`, `/offline/*`, WebXR/AR, those 5 titles, and `/games/chess` were not surfaced in search snippets | Inconclusive via search snippets — verify directly in a browser or with the 3miz team |
