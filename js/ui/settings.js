@@ -63,13 +63,13 @@ export function createSettingsStore({ initial = {}, persist = true } = {}) {
     return state[key];
   }
 
-  function set(key, value) {
+  function set(key, value, { persist: shouldPersist = true } = {}) {
     if (!(key in defaults)) return state[key];
     if (key === 'theme' && !THEME_IDS.includes(value)) return state.theme;
     const normalized = key === 'theme' ? value : Boolean(value);
     if (state[key] === normalized) return normalized;
     state[key] = normalized;
-    save();
+    if (shouldPersist) save();
     for (const fn of listeners) fn(key, normalized, { ...state });
     return normalized;
   }

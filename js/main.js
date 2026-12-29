@@ -54,7 +54,7 @@ const el = {
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
   newGame: $('btn-new-game'), debug: $('btn-debug'), anchor: $('btn-anchor'),
   btnHand: $('btn-hand'), btnRules: $('btn-rules'), btnSound: $('btn-sound'), btnSettings: $('btn-settings'),
-  zoomIn: $('btn-zoom-in'), zoomOut: $('btn-zoom-out'), promotion: $('promotion-dialog'),
+  btnExit3d: $('btn-exit-3d'), zoomIn: $('btn-zoom-in'), zoomOut: $('btn-zoom-out'), promotion: $('promotion-dialog'),
   gameDialog: $('game-dialog'), gameTitle: $('game-title'), gameMessage: $('game-message'),
   gameEndSlots: $('game-end-slots'), gamePrimary: $('game-primary'), gameSecondary: $('game-secondary'),
   coachTip: $('coach-tip'), coachText: $('coach-text'), coachNext: $('coach-next'),
@@ -86,15 +86,25 @@ const app = createXRSession({
   showcase: FLAGS.showcase
 });
 let tabletop = null;
+let arSupported = false;
+let didAutoEnterTabletop = false;
+let showcaseActive = FLAGS.showcase;
+let wasQuestHandsConnected = false;
+function syncExit3dButton() {
+  if (el.btnExit3d) el.btnExit3d.hidden = !tabletop?.active || !arSupported || showcaseActive;
+}
 function refreshSupportBanner() {
   checkARSupport().then((support) => {
+    arSupported = support.supported;
+    syncExit3dButton();
     if (!el.landing) return;
     el.landing.dataset.state = support.supported ? 'supported' : 'fallback';
     el.landingTitle.textContent = support.title;
     el.landingMessage.textContent = support.message;
     if (!support.supported) {
       hud.log(`ar fallback (${support.code})`);
-      if (!FLAGS.showcase && !app.session && !tabletop?.active) {
+      if (!didAutoEnterTabletop && !showcaseActive && !app.session && !tabletop?.active) {
+        didAutoEnterTabletop = true;
         tabletop?.enter();
       }
     }
@@ -233,20 +243,29 @@ tabletop = createTabletopFallback({
   showcase: FLAGS.showcase,
   onEnter({ showcase }) {
     document.body?.classList?.add('tabletop-active');
-    if (showcase) {
+    if (showcase || showcaseActive) {
+      showcaseActive = true;
       document.body?.classList?.add('showcase-mode');
       sound.setMuted(true);
+      syncExit3dButton();
       hud.log('showcase mode active');
       return;
     }
     el.reset.hidden = true;
     el.mode.hidden = true;
     el.resetTransform.hidden = true;
+    syncExit3dButton();
     updateGameStatus(game.status());
+    if (game.status().over) {
+      sound.play('game-over');
+      gameDialog.showResult(game.status());
+    }
     hud.log('3D tabletop mode active');
   },
   onExit() {
     document.body?.classList?.remove('tabletop-active', 'showcase-mode');
+    syncExit3dButton();
+    syncGameControls(game.status());
   }
 });
 tabletop.attachWheel(el.touchpad);
@@ -289,8 +308,19 @@ hostLink = createHostLink({
     onInit(init) {
       if (init.locale) setLocale(init.locale, { persist: false });
       if (init.theme) applyTheme(init.theme);
-      if (typeof init.sound === 'boolean') settings.set('sound', init.sound);
-      if (typeof init.reduced_motion === 'boolean') settings.set('reducedMotion', init.reduced_motion);
+      // Host overrides must stay ephemeral so embedded/showcase sessions don't overwrite standalone storage.
+      if (typeof init.sound === 'boolean') settings.set('sound', init.sound, { persist: false });
+      if (typeof init.reduced_motion === 'boolean') settings.set('reducedMotion', init.reduced_motion, { persist: false });
+      if (init.showcase) {
+        showcaseActive = true;
+        document.body?.classList?.add('showcase-mode');
+        sound.setMuted(true);
+        handMode?.setEnabled(false);
+        gazeMode?.setEnabled(false);
+        tabletop?.setShowcase?.(true);
+        tabletop?.enter();
+        syncExit3dButton();
+      }
       hud.log(`host init (${init.table_id ?? 'local'})`);
     },
     onAudio({ duck }) {
@@ -399,7 +429,7 @@ if (FLAGS.quest) {
   });
   questHands.setEnabled(settings.get('handMode'));
   hud.log('quest controller + XRHand mode');
-} else if (FLAGS.platform.capabilities.cameraHandTracking || FLAGS.hands) {
+} else if (!FLAGS.showcase && (FLAGS.platform.capabilities.cameraHandTracking || FLAGS.hands)) {
   handMode = createHandMode({
     app,
     elements: {
@@ -434,12 +464,12 @@ gazeMode = createGazeMode({
   questPanel,
   isBlocked: () => modalBlocked() || editMode
 });
-gazeMode.setEnabled(settings.get('gazeMode'));
+gazeMode.setEnabled(!FLAGS.showcase && settings.get('gazeMode'));
 
 // ---- state
 let gestures;
 function handleInput(kind, x, y) {
-  if (FLAGS.showcase) return;
+  if (showcaseActive) return;
   const now = performance.now();
   if (now - lastTapTime < TAP_DEDUPE_MS || gestures.recentlyGestured()) return;
   lastTapTime = now;
@@ -454,11 +484,11 @@ function handleInput(kind, x, y) {
 gestures = setupGestures(el.touchpad, {
   onTap: (x, y) => handleInput('dom', x, y),
   onDragStart: (x, y) => {
-    if (tabletop.active && !FLAGS.showcase && !animator.busy && !modalBlocked()) tabletop.beginOrbit(x, y);
+    if (tabletop.active && !showcaseActive && !animator.busy && !modalBlocked()) tabletop.beginOrbit(x, y);
     else if (editMode && !animator.busy && !modalBlocked()) manipulation.beginDrag(x, y);
   },
   onDrag: (x, y) => {
-    if (tabletop.active && !FLAGS.showcase && !animator.busy && !modalBlocked()) tabletop.orbitTo(x, y);
+    if (tabletop.active && !showcaseActive && !animator.busy && !modalBlocked()) tabletop.orbitTo(x, y);
     else if (editMode && !animator.busy && !modalBlocked()) manipulation.dragTo(x, y);
   },
   onDragEnd: () => {
@@ -479,8 +509,10 @@ gestures = setupGestures(el.touchpad, {
   onTransform: ({ ratio, angleDelta, centerX, centerY }) => {
     if (animator.busy || modalBlocked()) return;
     if (tabletop.active) {
-      tabletop.zoomBy(ratio / pinchBase);
-      pinchBase = ratio;
+      if (ratio > 0) {
+        tabletop.zoomBy(ratio / pinchBase);
+        pinchBase = ratio;
+      }
     } else if (editMode) {
       manipulation.dragTo(centerX, centerY);
       manipulation.transform({ ratio, angleDelta });
@@ -510,6 +542,10 @@ const zoom = (factor) => {
 el.zoomIn.addEventListener('click', () => zoom(SCALE.STEP));
 el.zoomOut.addEventListener('click', () => zoom(1 / SCALE.STEP));
 el.btnPlay3d?.addEventListener('click', () => tabletop.enter());
+el.btnExit3d?.addEventListener('click', () => {
+  if (showcaseActive || !arSupported) return;
+  tabletop.exit();
+});
 el.reset.addEventListener('click', () => placement.reset());
 el.mode.addEventListener('click', () => {
   setEditMode(!editMode);
@@ -699,6 +735,7 @@ function syncStaticLocale() {
   el.resign.textContent = L('تسلیم', 'Resign');
   el.newGame.textContent = L('بازی جدید', 'New game');
   el.reset.textContent = L('جای‌گذاری مجدد', 'Re-place');
+  if (el.btnExit3d) el.btnExit3d.textContent = L('بازگشت به AR', 'Back to AR');
   el.zoomOut.setAttribute('aria-label', L('کوچک کردن صفحه', 'Decrease board size'));
   el.zoomIn.setAttribute('aria-label', L('بزرگ کردن صفحه', 'Increase board size'));
   el.mode.textContent = editMode ? L('بازی', 'Play') : L('ویرایش', 'Edit');
@@ -766,7 +803,13 @@ function resignGame() {
 app.onXRFrame((ts, frame, refSpace) => {
   questControllers?.update(ts, frame, refSpace);
   questHands?.update(ts, frame, refSpace);
-  if (!handMode?.active && !questHands?.connected) {
+  const qhConnected = Boolean(questHands?.connected);
+  if (qhConnected && !wasQuestHandsConnected) {
+    // Clear any panel hover owned by gaze before questHands takes over.
+    gazeMode?.reset();
+  }
+  wasQuestHandsConnected = qhConnected;
+  if (!handMode?.active && !qhConnected) {
     gazeMode?.update(ts);
   }
   if (debugOn && dbg.ready && ts - lastDebugLayerTs >= DEBUG_LAYER_UPDATE_MS) {

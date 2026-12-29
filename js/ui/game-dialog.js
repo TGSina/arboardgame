@@ -22,6 +22,7 @@ export function createGameDialog({
     if (!showSlots) {
       if (endSlotsEl.replaceChildren) endSlotsEl.replaceChildren();
       else endSlotsEl.textContent = '';
+      if (primary) primary.hidden = false;
       return;
     }
 
@@ -54,9 +55,11 @@ export function createGameDialog({
       addBtn('buy', L('مشاهده بسته', 'View pack'));
     }
     if (endActions.back !== false) {
-      addBtn('back', L('بازگشت به بازی‌ها', 'Back to games'));
+      addBtn('back', endActions.new_game ? L('خروج', 'Exit') : L('بازگشت به بازی‌ها', 'Back to games'));
     }
     endSlotsEl.replaceChildren(...buttons);
+    // Avoid duplicating "New game" or running standalone hot-seat reset inside a 3miz host embed.
+    if (primary) primary.hidden = true;
   }
 
   function setEndActions(actions) {
@@ -79,9 +82,11 @@ export function createGameDialog({
     message.textContent = copy.message;
     primary.textContent = L('بازی جدید', 'New game');
     secondary.textContent = L('بستن', 'Dismiss');
+    primary.hidden = false;
     renderEndSlots();
     element.hidden = false;
-    primary.focus();
+    if (!primary.hidden) primary.focus();
+    else secondary.focus();
   }
 
   function showResign() {
@@ -91,6 +96,7 @@ export function createGameDialog({
     message.textContent = L('با تسلیم شدن، حریف برنده این دست خواهد شد.', 'The other side will win this game.');
     primary.textContent = L('تسلیم می‌شوم', 'Resign');
     secondary.textContent = L('ادامه بازی', 'Keep playing');
+    primary.hidden = false;
     renderEndSlots();
     element.hidden = false;
     secondary.focus();

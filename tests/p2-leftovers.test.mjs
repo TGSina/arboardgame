@@ -86,12 +86,13 @@ test('game-dialog keeps end_ui slots dormant standalone and wires host end actio
   const doc = { createElement: (t) => makeEl(t) };
   const element = makeEl();
   element.ownerDocument = doc;
+  const primaryBtn = makeEl();
   const endSlotsEl = makeEl();
   const dialog = createGameDialog({
     element,
     title: makeEl(),
     message: makeEl(),
-    primary: makeEl(),
+    primary: primaryBtn,
     secondary: makeEl(),
     endSlotsEl,
     onNewGame() {},
@@ -104,11 +105,49 @@ test('game-dialog keeps end_ui slots dormant standalone and wires host end actio
 
   dialog.setEndActions({ rematch: 'start', replay: true, new_game: false, back: true });
   assert.equal(endSlotsEl.hidden, false);
+  assert.equal(primaryBtn.hidden, true);
   assert.deepEqual(
     endSlotsEl.children.map((b) => b.dataset.endAction),
     ['rematch', 'replay', 'back']
   );
+  assert.equal(endSlotsEl.children[2].textContent, 'Back to games');
+
+  // Short-game mode (new_game: true) labels back button as Exit (Contract 43 v11.25).
+  dialog.setEndActions({ rematch: 'start', replay: false, new_game: true, back: true });
+  assert.equal(endSlotsEl.children.at(-1).textContent, 'Exit');
   endSlotsEl.children[0].click();
   assert.deepEqual(actions, ['rematch']);
   assert.equal(dialog.open, false);
+
+  // Standalone showResign restores primary button visibility.
+  dialog.showResign();
+  assert.equal(primaryBtn.hidden, false);
+});
+
+test('settings.set supports non-persisting overrides for host embeds', () => {
+  const prevWindowDesc = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const prevStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const store = new Map();
+  Object.defineProperty(globalThis, 'window', { value: {}, configurable: true, writable: true });
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, v)
+    },
+    configurable: true,
+    writable: true
+  });
+  try {
+    const settings = createSettingsStore({ persist: true });
+    settings.set('sound', true);
+    const savedBefore = store.get('arch.settings.v1');
+    settings.set('sound', false, { persist: false });
+    assert.equal(settings.get('sound'), false);
+    assert.equal(store.get('arch.settings.v1'), savedBefore);
+  } finally {
+    if (prevWindowDesc) Object.defineProperty(globalThis, 'window', prevWindowDesc);
+    else delete globalThis.window;
+    if (prevStorageDesc) Object.defineProperty(globalThis, 'localStorage', prevStorageDesc);
+    else delete globalThis.localStorage;
+  }
 });

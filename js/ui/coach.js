@@ -18,7 +18,7 @@ export function createCoach({ element, textEl, nextBtn, settings, onDone = () =>
             'Quick tip: aim at a flat table and tap when the grid appears to place the board.'
           )
         : L(
-            'راهنمای سریع: روی یک مهره سفید و سپس خانه مقصد ضربه بزنید. با «ویرایش» صفحه را جابه‌جا کنید.',
+            'راهنمای سریع: روی یک مهره خودتان و سپس خانه مقصد ضربه بزنید. با «ویرایش» صفحه را جابه‌جا کنید.',
             'Quick tip: tap a piece, then a highlighted square to move. Use Edit to adjust the board.'
           );
     }

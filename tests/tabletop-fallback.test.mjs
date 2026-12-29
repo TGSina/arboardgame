@@ -11,8 +11,13 @@ function makeFixture({ showcase = false } = {}) {
   let shadowMarked = 0;
   let entered = null;
   let exited = 0;
+  let scale = 1;
   const placement = { group, state: { phase: 'placing', anchorState: 'none', baseYaw: 1 } };
-  const content = { boardRoot, markShadowDirty: () => { shadowMarked++; } };
+  const content = {
+    boardRoot,
+    markShadowDirty: () => { shadowMarked++; },
+    setBoardScale: (s) => { scale = s; boardRoot.scale.setScalar(s); return s; }
+  };
   const tt = createTabletopFallback({
     app: { camera },
     placement,
@@ -21,7 +26,7 @@ function makeFixture({ showcase = false } = {}) {
     onEnter: (info) => { entered = info; },
     onExit: () => { exited++; }
   });
-  return { tt, camera, placement, boardRoot, get shadowMarked() { return shadowMarked; }, get entered() { return entered; }, get exited() { return exited; } };
+  return { tt, camera, placement, boardRoot, get scale() { return scale; }, get shadowMarked() { return shadowMarked; }, get entered() { return entered; }, get exited() { return exited; } };
 }
 
 test('tabletop fallback centers board, positions camera, orbits, clamps zoom, and exits cleanly', () => {
@@ -30,6 +35,7 @@ test('tabletop fallback centers board, positions camera, orbits, clamps zoom, an
 
   fx.tt.enter();
   assert.equal(fx.tt.active, true);
+  assert.equal(fx.scale, 1);
   assert.equal(fx.placement.state.phase, 'playing');
   assert.equal(fx.placement.state.anchorState, 'tabletop');
   assert.equal(fx.placement.group.visible, true);
@@ -54,6 +60,18 @@ test('tabletop fallback centers board, positions camera, orbits, clamps zoom, an
   fx.tt.exit();
   assert.equal(fx.tt.active, false);
   assert.equal(fx.exited, 1);
+
+  // Scale and placement phase are normalized on enter and restored on exit.
+  fx.placement.state.phase = 'placing';
+  fx.placement.state.anchorState = 'none';
+  fx.boardRoot.scale.setScalar(2.4);
+  fx.tt.enter();
+  assert.equal(fx.scale, 1);
+  assert.equal(fx.placement.state.phase, 'playing');
+  fx.tt.exit();
+  assert.equal(fx.scale, 2.4);
+  assert.equal(fx.placement.state.phase, 'placing');
+  assert.equal(fx.placement.state.anchorState, 'none');
 });
 
 test('showcase mode blocks manual orbit, marks showcase anchorState, and gently auto-rotates', () => {
@@ -70,6 +88,15 @@ test('showcase mode blocks manual orbit, marks showcase anchorState, and gently 
   assert.ok(Math.abs(fx.tt.state.yaw - 0.022) < 1e-6);
   fx.tt.update(550); // +0.05s -> +0.011 rad
   assert.ok(Math.abs(fx.tt.state.yaw - 0.033) < 1e-6);
+
+  // setShowcase(true) transitions an active tabletop instance into showcase mode (host init.showcase)
+  const fx2 = makeFixture({ showcase: false });
+  fx2.tt.enter();
+  fx2.tt.setShowcase(true);
+  assert.equal(fx2.tt.showcase, true);
+  assert.equal(fx2.placement.state.anchorState, 'showcase');
+  fx2.tt.orbitBy(200, 100);
+  assert.equal(fx2.tt.state.yaw, 0);
 });
 
 test('attachWheel zooms camera on scroll events', () => {

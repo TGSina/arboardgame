@@ -47,7 +47,7 @@ test('host-link enforces CS-20 origin/source checks and implements Contract 43 w
     targetWindow: env.targetWindow,
     parentWindow: env.parentWindow,
     handlers: {
-      onInit: (m) => seen.push(['init', m.locale, m.server_offset_ms]),
+      onInit: (m) => seen.push(['init', m.locale, m.server_offset_ms, m.showcase]),
       onState: (e) => seen.push(['state', e]),
       onAck: (a) => seen.push(['ack', a.cid]),
       onCmdSent: (reqId, cid) => seen.push(['cmd_sent', reqId, cid]),
@@ -73,7 +73,7 @@ test('host-link enforces CS-20 origin/source checks and implements Contract 43 w
   env.emitFromHost({
     m3: 1, type: 'init', table_id: 't1', game_version: '0.1.0',
     locale: 'fa', dir: 'rtl', theme: { accent: '#6c3df0' }, sound: true,
-    reduced_motion: false, server_offset_ms: 420, packs: [], participants: []
+    reduced_motion: false, showcase: true, server_offset_ms: 420, packs: [], participants: []
   });
   assert.equal(link.serverOffsetMs, 420);
   assert.deepEqual(env.posted[1], {
@@ -108,7 +108,7 @@ test('host-link enforces CS-20 origin/source checks and implements Contract 43 w
   link.voiceJoin();
 
   assert.deepEqual(seen, [
-    ['init', 'fa', 420],
+    ['init', 'fa', 420, true],
     ['cmd_sent', 1, 99],
     ['cmd_failed', 1, 'gs.illegal'],
     ['state', { seq: 2 }],

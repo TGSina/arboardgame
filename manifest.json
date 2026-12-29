@@ -79,7 +79,7 @@
     }
   },
   "seating": {
-    "turn_order": true
+    "turn_order": false
   },
   "auto_activate_minor": false,
   "communication_commands": []

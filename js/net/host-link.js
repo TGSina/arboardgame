@@ -70,6 +70,7 @@ export function createHostLink({
           theme: m.theme && typeof m.theme === 'object' ? m.theme : null,
           reduced_motion: typeof m.reduced_motion === 'boolean' ? m.reduced_motion : null,
           sound: typeof m.sound === 'boolean' ? m.sound : null,
+          showcase: m.showcase === true,
           server_offset_ms: serverOffsetMs
         });
         post({ type: 'ready', shows_end: true, end_ui: true });

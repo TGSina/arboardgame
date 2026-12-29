@@ -199,7 +199,7 @@ export function createXRSession({
     }
     for (const cb of tickCbs) cb(ts);
 
-    if (showcase && ts - lastShowcaseRender < 1000 / 30) {
+    if (showcase && ts - lastShowcaseRender < 33.3) {
       return;
     }
     if (showcase) lastShowcaseRender = ts;
