@@ -272,7 +272,8 @@ export class BoardView {
     }
     this.captureGhost.geometry = geometries.p;
     this.promotionGhost.geometry = geometries.p;
-    this.selectedPieceOverlay.geometry = geometries.p;
+    const selectedInst = this.selectedPieceId ? this.pieceInstances.get(this.selectedPieceId) : null;
+    this.selectedPieceOverlay.geometry = selectedInst ? geometries[selectedInst.type] : geometries.p;
     this.dragGhost.geometry = geometries.p;
     if (this.modelDebug.visible) this.#updateModelDebug();
     this.onChange?.();

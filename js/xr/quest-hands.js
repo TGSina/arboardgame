@@ -358,6 +358,7 @@ export function createQuestHands({
       if (panelHit?.buttonId && (!boardHit || panelHit.distance <= boardHit.distance)) {
         hoveredButton = panelHit.buttonId;
         slot.rayLine.scale.z = panelHit.distance;
+        clearSlotGrab(slot, { cancelSelection: true, playCancelSound: false });
         if (isPinching && !slot.prevPanelPinch) {
           questPanel.activateButton(panelHit.buttonId);
         }
@@ -437,6 +438,7 @@ export function createQuestHands({
     const slot = activeHand ?? hands[0];
     return {
       mode: 'quest-hand',
+      activator,
       square: slot.pointer.hoverSquare,
       gesture: slot.pointer.pinching ? 'pinch' : '',
       ratio: slot.lastRatio,

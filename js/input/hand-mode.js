@@ -193,13 +193,25 @@ export function createHandMode({
     hints?.setHover?.(null);
   }
 
+  const REASON_LABELS = {
+    pinch: () => L('نیشگون', 'pinch'),
+    open: () => L('باز', 'open'),
+    fist: () => L('مشت', 'fist'),
+    curled: () => L('خمیده', 'curled'),
+    'multi-finger': () => L('چند انگشت', 'multi-finger'),
+    invalid: () => L('نامعتبر', 'invalid')
+  };
+
   function formatModeDetail() {
+    const reasonText = lastMatchReason && lastMatchReason !== 'ok'
+      ? (REASON_LABELS[lastMatchReason]?.() ?? lastMatchReason)
+      : '';
     if (activator === 'index') {
       const modeName = L('حالت اشاره', 'Index mode');
-      return `${modeName}${lastMatchReason && lastMatchReason !== 'ok' ? ` (${lastMatchReason})` : ''}`;
+      return `${modeName}${reasonText ? ` (${reasonText})` : ''}`;
     }
     const modeName = L('حالت نیشگون', 'Pinch mode');
-    return `${modeName}${lastMatchReason ? ` (${lastMatchReason})` : ''}`;
+    return `${modeName}${reasonText ? ` (${reasonText})` : ''}`;
   }
 
   function processHandForBoard(hand, timestamp) {
@@ -341,7 +353,7 @@ export function createHandMode({
       showOrb: true,
       miss: timestamp < missUntil
     });
-    handlePointerAction(result, timestamp, inSurfaceGrace);
+    handlePointerAction(result, timestamp, lastSurfaceHit);
   }
 
   const detector = detectorFactory({

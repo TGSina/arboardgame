@@ -348,9 +348,20 @@ test('hand indicator hides live chip/canvas when debugVisible is false while kee
   assert.equal(chip.hidden, false);
   assert.equal(canvas.hidden, false);
 
+  ind.setDebugVisible(true);
+  assert.equal(chip.hidden, false);
+  assert.equal(canvas.hidden, false);
+
+  let strokes = 0;
+  ctx.stroke = () => { strokes++; };
+  ind.setHand({ landmarks: Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 })), label: 'Pointing', fingersUp: 1 });
   ind.setDebugVisible(false);
   assert.equal(chip.hidden, true);
   assert.equal(canvas.hidden, true);
+  ind.setDebugVisible(true);
+  strokes = 0;
+  ind.tick(1000);
+  assert.equal(strokes, 0); // stale skeleton cleared when debug panel was hidden
 });
 
 test('quest-hands separates pinch (grab-hold-cancel) and index (legal-only dwell) activators', () => {
@@ -429,6 +440,73 @@ test('quest-hands separates pinch (grab-hold-cancel) and index (legal-only dwell
   qh.update(1200, frame, {});
   assert.equal(selectedSquare, null);
   assert.equal(qh.getSelectionTelemetry().dwellProgress, 0);
+  assert.equal(qh.getSelectionTelemetry().mode, 'quest-hand');
+  assert.equal(qh.getSelectionTelemetry().activator, 'index');
+});
+
+test('quest-hands clears grabbed piece and dragGhost when moving onto questPanel', () => {
+  const scene = new THREE.Scene();
+  const boardRoot = new THREE.Group();
+  const surface = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.4, 0.4).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial()
+  );
+  surface.position.y = SURFACE_Y;
+  boardRoot.add(surface);
+  boardRoot.updateMatrixWorld(true);
+
+  const handObj0 = new THREE.Group();
+  const handObj1 = new THREE.Group();
+  let selectedSquare = null;
+  let ghostCleared = 0;
+  let panelHit = null;
+  const qh = createQuestHands({
+    app: { scene, renderer: { xr: { getHand: (i) => (i === 0 ? handObj0 : handObj1) } } },
+    content: { boardRoot, surface },
+    placement: { state: { phase: 'playing' } },
+    interaction: {
+      get selectedSquare() { return selectedSquare; },
+      canSelectPiece: (sq) => sq === 'e2',
+      isLegalTarget: () => false,
+      pieceAt: (sq) => (sq === 'e2' ? { id: 'wp-e2', type: 'p', color: 'white', square: 'e2' } : null),
+      tapPiece: (sq) => { if (sq === 'e2') { selectedSquare = 'e2'; return true; } return false; },
+      tapSquare: () => null,
+      clearSelection: () => { selectedSquare = null; },
+      setDragGhost() {},
+      clearDragGhost: () => { ghostCleared++; }
+    },
+    hints: { setHover() {} },
+    handCursor: new HandCursor({ root: boardRoot }),
+    questPanel: {
+      hitTest: () => panelHit,
+      setHoveredButton() {},
+      activateButton() {},
+      modalOpen: false
+    },
+    animator: { busy: false },
+    game: { status: () => ({ over: false }) }
+  });
+  qh.setEnabled(true);
+  qh.setActivator('pinch');
+
+  const joints = {
+    wrist: { x: 0.025, y: 0.5, z: 0.125 },
+    'middle-finger-metacarpal': { x: 0.025, y: 0.42, z: 0.125 },
+    'thumb-tip': { x: 0.025, y: 0.3, z: 0.125 },
+    'index-finger-tip': { x: 0.025, y: 0.3, z: 0.125 }
+  };
+  const handSource = { handedness: 'right', hand: { get: (n) => (joints[n] ? { name: n } : null) } };
+  const frame = { getJointPose: (j) => (joints[j.name] ? { transform: { position: joints[j.name] } } : null) };
+  handObj0.dispatchEvent({ type: 'connected', data: handSource });
+
+  qh.update(100, frame, {});
+  assert.equal(selectedSquare, 'e2');
+  const clearedBefore = ghostCleared;
+
+  panelHit = { buttonId: 'new-game', distance: 0.1 };
+  qh.update(200, frame, {});
+  assert.equal(selectedSquare, null);
+  assert.ok(ghostCleared > clearedBefore);
 });
 
 test('hand-mode pinch vs index state flow enforces cancel-on-release, dragGhost, and legal-only dwell', async () => {
@@ -583,21 +661,41 @@ test('hand-mode pinch vs index state flow enforces cancel-on-release, dragGhost,
   assert.equal(interaction.selectedSquare, null);
   assert.equal(boardView.dragGhost.visible, false);
 
-  // 4) Re-grab e2, drag to legal square e4 (z = 0.025), open pinch -> executes move!
+  // 3b) Re-grab e2 (after 450ms post-drop cooldown), drag to legal e4, slide off-board briefly
+  //     (120ms < SURFACE_GRACE_MS), and open pinch -> MUST cancel selection instead of committing e4.
   camera.position.set(0.025, 0.6, 0.125);
   camera.lookAt(0.025, 0, 0.125);
   camera.updateMatrixWorld(true);
   send(buildPinchLm(0.5, 0.5, { closed: true }), 1300, true);
+  assert.equal(interaction.selectedSquare, 'e2');
   camera.position.set(0.025, 0.6, 0.025);
   camera.lookAt(0.025, 0, 0.025);
   camera.updateMatrixWorld(true);
   send(buildPinchLm(0.5, 0.5, { closed: true }), 1400, true);
+  // Move camera far off-board before opening pinch 120ms later.
+  camera.position.set(2.0, 0.6, 2.0);
+  camera.lookAt(2.0, 0, 2.0);
+  camera.updateMatrixWorld(true);
+  send(buildPinchLm(0.5, 0.5, { closed: false }), 1520, false);
+  assert.equal(interaction.selectedSquare, null);
+  assert.equal(game.pieces().some((p) => p.square === 'e2' && p.id === 'white-p-e2'), true);
+  assert.equal(boardView.dragGhost.visible, false);
+
+  // 4) Re-grab e2, drag to legal square e4 (z = 0.025), open pinch -> executes move!
+  camera.position.set(0.025, 0.6, 0.125);
+  camera.lookAt(0.025, 0, 0.125);
+  camera.updateMatrixWorld(true);
+  send(buildPinchLm(0.5, 0.5, { closed: true }), 2000, true);
+  camera.position.set(0.025, 0.6, 0.025);
+  camera.lookAt(0.025, 0, 0.025);
+  camera.updateMatrixWorld(true);
+  send(buildPinchLm(0.5, 0.5, { closed: true }), 2100, true);
   assert.equal(boardView.dragGhost.material.color.getHex(), boardView.dragGhostValidColor);
-  send(buildPinchLm(0.5, 0.5, { closed: false }), 1500, false);
+  send(buildPinchLm(0.5, 0.5, { closed: false }), 2200, false);
   assert.equal(game.pieces().some((p) => p.square === 'e4' && p.id === 'white-p-e2'), true);
   assert.equal(boardView.dragGhost.visible, false);
-  animator.update(1500);
-  animator.update(2000); // finish move animation
+  animator.update(2200);
+  animator.update(2700); // finish move animation
 
   // 5) Switch to index mode (now Black's turn!): pointing with thumb overlapping index
   //    selects e7, staying on already-selected e7 does NOT deselect, illegal e4 doesn't
@@ -608,19 +706,19 @@ test('hand-mode pinch vs index state flow enforces cancel-on-release, dragGhost,
   camera.position.set(0.025, 0.6, -0.125); // e7
   camera.lookAt(0.025, 0, -0.125);
   camera.updateMatrixWorld(true);
-  send(buildPointLm(0.5, 0.5), 2500, true);
-  send(buildPointLm(0.5, 0.5), 3400, true);
+  send(buildPointLm(0.5, 0.5), 3200, true);
+  send(buildPointLm(0.5, 0.5), 4100, true);
   assert.equal(interaction.selectedSquare, 'e7');
   // Staying on already-selected e7 must NOT deselect it!
-  send(buildPointLm(0.5, 0.5), 4000, true);
-  send(buildPointLm(0.5, 0.5), 5000, true);
+  send(buildPointLm(0.5, 0.5), 4700, true);
+  send(buildPointLm(0.5, 0.5), 5700, true);
   assert.equal(interaction.selectedSquare, 'e7');
   // Move camera to illegal square e4 (z = 0.025) -> dwellProgress stays 0.
   camera.position.set(0.025, 0.6, 0.025);
   camera.lookAt(0.025, 0, 0.025);
   camera.updateMatrixWorld(true);
-  send(buildPointLm(0.5, 0.5), 5100, true);
-  send(buildPointLm(0.5, 0.5), 6000, true);
+  send(buildPointLm(0.5, 0.5), 5800, true);
+  send(buildPointLm(0.5, 0.5), 6700, true);
   assert.equal(interaction.selectedSquare, 'e7');
   assert.equal(hm.getSelectionTelemetry().dwellProgress, 0);
 
@@ -628,8 +726,8 @@ test('hand-mode pinch vs index state flow enforces cancel-on-release, dragGhost,
   camera.position.set(0.025, 0.6, -0.025);
   camera.lookAt(0.025, 0, -0.025);
   camera.updateMatrixWorld(true);
-  send(buildPointLm(0.5, 0.5), 6100, true);
-  send(buildPointLm(0.5, 0.5), 7000, true);
+  send(buildPointLm(0.5, 0.5), 6800, true);
+  send(buildPointLm(0.5, 0.5), 7700, true);
   assert.equal(game.pieces().some((p) => p.square === 'e5' && p.id === 'black-p-e7'), true);
 
   hm.setDebugVisible(true);

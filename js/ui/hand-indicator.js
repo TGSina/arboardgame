@@ -237,6 +237,11 @@ export function createHandIndicator({
   function setDebugVisible(on) {
     debugVisible = Boolean(on);
     if (visible && debugVisible) resize();
+    if (!debugVisible) {
+      target = null;
+      hasCurrent = false;
+      lostReported = false;
+    }
     syncVisibility();
   }
 

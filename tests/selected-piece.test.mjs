@@ -142,6 +142,14 @@ test('boardView always highlights and lifts the selected piece, shows dragGhost 
   assert.equal(boardView.selectedPieceOverlay.visible, false);
   assert.equal(boardView.dragGhost.visible, false);
   assert.equal(boardView.getPieceInstance('white-p-e2').position.y, SURFACE_Y);
+
+  // Loading GLB geometries while a knight is selected preserves the knight overlay geometry.
+  interaction.tapPiece('g1');
+  const fakeGeos = Object.fromEntries(
+    ['p', 'r', 'n', 'b', 'q', 'k'].map((t) => [t, new THREE.BoxGeometry(0.01, 0.01, 0.01)])
+  );
+  boardView.setModelGeometries(fakeGeos);
+  assert.equal(boardView.selectedPieceOverlay.geometry, fakeGeos.n);
 });
 
 test('HUD selected-piece readout and promotion dialog follow locale switches', () => {

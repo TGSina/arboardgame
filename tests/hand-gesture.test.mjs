@@ -153,4 +153,30 @@ test('matchPinch distinguishes closed pinch with hysteresis from fist and open h
   const fistRes = matchPinch(tightFist, { aspect: 1, useZ: false, wasPinching: false });
   assert.equal(fistRes.active, false);
   assert.equal(fistRes.reason, 'fist');
+
+  // Loose fist (middle/ring/pinky curled, index tip tucked behind PIP, thumb ~0.30 scale away) MUST be rejected.
+  const looseFist = hand({ extended: [false, false, false, false, false] });
+  looseFist[0] = { x: 0.5, y: 0.85 };
+  looseFist[3] = { x: 0.45, y: 0.73 };
+  looseFist[4] = { x: 0.48, y: 0.69 };
+  looseFist[5] = { x: 0.46, y: 0.66 };
+  looseFist[6] = { x: 0.46, y: 0.62 };
+  looseFist[7] = { x: 0.46, y: 0.66 };
+  looseFist[8] = { x: 0.47, y: 0.63 };
+  looseFist[9] = { x: 0.50, y: 0.65 };
+  looseFist[10] = { x: 0.50, y: 0.62 }; looseFist[12] = { x: 0.50, y: 0.71 };
+  looseFist[13] = { x: 0.54, y: 0.66 }; looseFist[14] = { x: 0.54, y: 0.63 }; looseFist[16] = { x: 0.54, y: 0.72 };
+  looseFist[17] = { x: 0.57, y: 0.69 }; looseFist[18] = { x: 0.57, y: 0.66 }; looseFist[20] = { x: 0.57, y: 0.73 };
+  const looseRes = matchPinch(looseFist, { aspect: 9 / 16, useZ: false, wasPinching: false });
+  assert.equal(looseRes.active, false);
+  assert.equal(looseRes.reason, 'fist');
+
+  // Curved O-pinch with other fingers curled and tight thumb-index contact past MCP MUST match.
+  const oPinch = structuredClone(looseFist);
+  oPinch[4] = { x: 0.46, y: 0.60 };
+  oPinch[6] = { x: 0.45, y: 0.59 };
+  oPinch[8] = { x: 0.47, y: 0.60 };
+  const oRes = matchPinch(oPinch, { aspect: 9 / 16, useZ: false, wasPinching: false });
+  assert.equal(oRes.active, true);
+  assert.equal(oRes.reason, 'pinch');
 });

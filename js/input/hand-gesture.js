@@ -220,12 +220,15 @@ export function matchPinch(landmarks, {
     || distMetric(landmarks[16], wrist, opts) > distMetric(landmarks[14], wrist, opts) * 1.12
     || distMetric(landmarks[20], wrist, opts) > distMetric(landmarks[18], wrist, opts) * 1.12
   );
-  // In a closed fist, middle/ring/pinky are curled and index tip folds back near MCP.
-  // During a pinch, the thumb moves across toward the index (not away from index MCP),
-  // so check thumb-from-wrist distance rather than thumb-from-index-MCP.
-  const notFist = othersOpen || (indexPastMcp && (thumbAwayFromWrist || indexExtended));
+  // In a closed or loose fist, middle/ring/pinky are curled and the index tip folds back
+  // behind its PIP. Accept curled-other O-pinches only when thumb and index tips are in
+  // tight contact past the knuckle, so a loose fist with thumb near the index stays 'fist'.
+  const tightContact = ratio < Math.min(0.28, enter * 0.65);
+  const notFist = othersOpen
+    || (indexPastMcp && indexExtended)
+    || (tightContact && indexPastMcp && thumbAwayFromWrist);
   const active = wasPinching
-    ? (ratio < exit && (notFist || ratio < enter * 1.1))
+    ? (ratio < exit && (othersOpen || indexPastMcp || ratio < enter * 0.85))
     : (notFist && ratio < enter);
 
   const point = active
