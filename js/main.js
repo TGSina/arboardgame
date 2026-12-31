@@ -50,8 +50,11 @@ const el = {
   landing: $('landing'), landingHeading: $('landing-heading'), landingLang: $('btn-landing-lang'),
   landingTitle: $('landing-title'), landingMessage: $('landing-message'), landingThemes: $('landing-themes'),
   btnPlay3d: $('btn-play-3d'), btnPlayStereo: $('btn-play-stereo'), landingHint: $('landing-hint'),
-  stereoBg: $('stereo-bg'), stereoVideoLeft: $('stereo-video-left'), stereoVideoRight: $('stereo-video-right'),
-  btnStereoRecenter: $('btn-stereo-recenter'), btnStereoExit: $('btn-stereo-exit'),
+  stereoBg: $('stereo-bg'), stereoControls: $('stereo-controls'),
+  stereoRotatePrompt: $('stereo-rotate-prompt'), stereoRotateTitle: $('stereo-rotate-title'),
+  stereoRotateMessage: $('stereo-rotate-message'), btnStereoRotateCancel: $('btn-stereo-rotate-cancel'),
+  stereoVideoLeft: $('stereo-video-left'), stereoVideoRight: $('stereo-video-right'),
+  btnStereoReplace: $('btn-stereo-replace'), btnStereoRecenter: $('btn-stereo-recenter'), btnStereoExit: $('btn-stereo-exit'),
   overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'),
   turn: $('turn-indicator'), turnLabel: $('turn-label'), selectedPiece: $('selected-piece'), hud: $('hud'),
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
@@ -273,23 +276,50 @@ tabletop = createTabletopFallback({
   }
 });
 tabletop.attachWheel(el.touchpad);
+let stereoReturnToTabletop = false;
+async function toggleStereoAR(next) {
+  if (!stereoAR) return;
+  if (!next) {
+    stereoAR.exit();
+    return;
+  }
+  if (app.session) {
+    try { await app.session.end(); } catch { /* ignore */ }
+  }
+  stereoReturnToTabletop = Boolean(tabletop?.active);
+  if (tabletop?.active) tabletop.exit();
+  await stereoAR.enter({ useCamera: true });
+}
+
 stereoAR = createStereoAR({
   app,
   placement,
   content,
   bgEl: el.stereoBg,
+  controlsEl: el.stereoControls,
+  rotatePromptEl: el.stereoRotatePrompt,
   videoLeft: el.stereoVideoLeft,
   videoRight: el.stereoVideoRight,
   ipd: FLAGS.ipd,
   onEnter({ cameraRequested }) {
+    if (tabletop?.active) tabletop.exit();
     document.body?.classList?.add('stereo-active');
     gazeMode?.setEnabled(true);
     hud.log(`stereo AR active (camera=${cameraRequested}, ipd=${FLAGS.ipd.toFixed(3)}m)`);
   },
-  onExit() {
+  onPlaced() {
+    sound.play('select');
+    updateGameStatus(game.status());
+    hud.log('stereo AR board placed via gaze');
+  },
+  onExit({ pausedForPortrait = false } = {}) {
     document.body?.classList?.remove('stereo-active');
     gazeMode?.setEnabled(settings.get('gazeMode'));
-    hud.log('stereo AR exited');
+    if (!pausedForPortrait && (stereoReturnToTabletop || !arSupported) && !showcaseActive && !app.session) {
+      stereoReturnToTabletop = false;
+      tabletop?.enter();
+    }
+    hud.log(pausedForPortrait ? 'stereo AR paused (portrait)' : 'stereo AR exited');
   },
   onError(message) {
     hud.log(`stereo AR: ${message}`);
@@ -298,13 +328,12 @@ stereoAR = createStereoAR({
 });
 if (el.btnPlayStereo) {
   el.btnPlayStereo.hidden = !FLAGS.platform.isMobile && !FLAGS.stereo;
-  el.btnPlayStereo.addEventListener('click', () => {
-    tabletop.exit();
-    stereoAR.enter({ useCamera: true });
-  });
+  el.btnPlayStereo.addEventListener('click', () => toggleStereoAR(true));
 }
+el.btnStereoReplace?.addEventListener('click', () => stereoAR.replace());
 el.btnStereoRecenter?.addEventListener('click', () => stereoAR.recenter());
 el.btnStereoExit?.addEventListener('click', () => stereoAR.exit());
+el.btnStereoRotateCancel?.addEventListener('click', () => stereoAR.exit());
 placement.setTheme(content.theme.scene);
 const debugHud = createDebugHud({
   app,
@@ -386,13 +415,10 @@ const sheet = createSheetController({
   platform: FLAGS.platform,
   getDebug: () => debugOn,
   getAnchor: () => placement.state.useAnchor,
+  getStereo: () => Boolean(stereoAR?.active || stereoAR?.waitingForLandscape),
   onToggleDebug: () => setDebug(!debugOn),
   onToggleAnchor: () => hud.setAnchorButton(placement.toggleAnchor()),
-  onResetTransform: () => {
-    manipulation.resetTransform();
-    hud.flashStatus(L('چیدمان صفحه بازنشانی شد', 'Board transform reset'));
-  },
-  onZoom: (dir) => zoom(dir > 0 ? SCALE.STEP : 1 / SCALE.STEP)
+  onToggleStereo: (next) => toggleStereoAR(next)
 });
 const modalBlocked = () => promotionDialog.open || gameDialog.open || sheet.open;
 let editMode = false;
@@ -464,6 +490,7 @@ if (FLAGS.quest) {
     log: hud.log
   });
   questHands.setEnabled(settings.get('handMode'));
+  questHands.setActivator(settings.get('handActivator'));
   hud.log('quest controller + XRHand mode');
 } else if (!FLAGS.showcase && (FLAGS.platform.capabilities.cameraHandTracking || FLAGS.hands)) {
   handMode = createHandMode({
@@ -481,6 +508,8 @@ if (FLAGS.quest) {
     game,
     isBlocked: () => modalBlocked() || editMode,
     initialEnabled: settings.get('handMode'),
+    initialActivator: settings.get('handActivator'),
+    initialDebugChip: settings.get('handDebugChip'),
     log: hud.log,
     delegate: FLAGS.handDelegate
   });
@@ -753,8 +782,15 @@ settings.onChange((key, value) => {
     questPanel?.setHandsEnabled(value);
     syncToolBar();
     sheet.refresh();
+  } else if (key === 'handActivator') {
+    handMode?.setActivator(value);
+    questHands?.setActivator(value);
+    sheet.refresh();
+  } else if (key === 'handDebugChip') {
+    handMode?.setDebugVisible(value);
+    sheet.refresh();
   } else if (key === 'gazeMode') {
-    gazeMode?.setEnabled(value);
+    if (!stereoAR?.active) gazeMode?.setEnabled(value);
     sheet.refresh();
   }
 });
@@ -764,7 +800,13 @@ function syncStaticLocale() {
   if (el.landingHeading) el.landingHeading.textContent = L('شطرنج واقعیت افزوده', 'AR Chess');
   if (el.landingLang) el.landingLang.textContent = L('EN', 'فارسی');
   if (el.btnPlay3d) el.btnPlay3d.textContent = L('بازی سه‌بعدی (بدون دوربین)', 'Play in 3D');
-  if (el.btnPlayStereo) el.btnPlayStereo.textContent = L('واقعیت افزوده دوچشمی (VR Box)', 'Stereo AR (VR Box)');
+  if (el.btnPlayStereo) el.btnPlayStereo.textContent = L('واقعیت افزوده دوچشمی', 'Stereo AR');
+  if (el.stereoRotateTitle) el.stereoRotateTitle.textContent = L('گوشی را افقی بگیرید', 'Rotate to landscape');
+  if (el.stereoRotateMessage) el.stereoRotateMessage.textContent = L('واقعیت افزوده دوچشمی فقط در حالت افقی فعال می‌شود.', 'Stereo AR is available only in landscape orientation.');
+  if (el.btnStereoRotateCancel) el.btnStereoRotateCancel.textContent = L('انصراف', 'Cancel');
+  if (el.btnStereoReplace) el.btnStereoReplace.setAttribute('aria-label', L('جای‌گذاری مجدد صفحه', 'Re-place board'));
+  if (el.btnStereoRecenter) el.btnStereoRecenter.setAttribute('aria-label', L('مرکز دید', 'Recenter view'));
+  if (el.btnStereoExit) el.btnStereoExit.setAttribute('aria-label', L('خروج از حالت دوچشمی', 'Exit Stereo AR'));
   if (el.landingHint) {
     el.landingHint.textContent = L(
       'شطرنج دونفره روی هر میز یا سطح صاف. پس از گذاشتن صفحه، با دکمه ویرایش می‌توانید صفحه را بکشید، بچرخانید و اندازه آن را تغییر دهید.',
@@ -801,6 +843,7 @@ onLocaleChange((nextLocale) => {
   gameDialog.refreshLocale();
   coach.refreshLocale();
   questPanel?.refreshLocale();
+  stereoAR?.toolbar?.refresh?.();
   sheet.refresh();
   if (placement.state.phase === 'playing') {
     updateGameStatus(game.status());
@@ -859,7 +902,11 @@ app.onXRFrame((ts, frame, refSpace) => {
 });
 app.onTick((ts) => {
   tabletop.update(ts);
-  if (stereoAR.active) gazeMode?.update(ts);
+  if (stereoAR.active) {
+    const handled = stereoAR.update(ts);
+    if (handled) gazeMode?.clearBoardHover?.();
+    else gazeMode?.update(ts);
+  }
   const animating = animator.update(ts);
   hints.update(ts);
   if (placement.group.visible && content.consumeShadowDirty(animating)) {
@@ -906,5 +953,5 @@ setDebug(FLAGS.debug || FLAGS.selectionDebug);
 if (FLAGS.showcase || FLAGS.mode3d) {
   tabletop.enter();
 } else if (FLAGS.stereo) {
-  stereoAR.enter({ useCamera: true });
+  toggleStereoAR(true);
 }

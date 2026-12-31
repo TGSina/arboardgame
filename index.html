@@ -35,9 +35,18 @@
       <video id="stereo-video-right" autoplay playsinline muted></video>
       <span class="stereo-reticle"></span>
     </div>
-    <div id="stereo-controls">
-      <button id="btn-stereo-recenter" type="button" aria-label="Recenter view">↻</button>
-      <button id="btn-stereo-exit" type="button" aria-label="Exit Stereo AR">✕</button>
+  </div>
+  <div id="stereo-controls" hidden>
+    <button id="btn-stereo-replace" type="button" aria-label="Re-place board">⌖</button>
+    <button id="btn-stereo-recenter" type="button" aria-label="Recenter view">↻</button>
+    <button id="btn-stereo-exit" type="button" aria-label="Exit Stereo AR">✕</button>
+  </div>
+  <div id="stereo-rotate-prompt" hidden role="dialog" aria-modal="true" aria-labelledby="stereo-rotate-title">
+    <div class="stereo-rotate-card">
+      <span class="stereo-rotate-icon" aria-hidden="true">↻</span>
+      <h2 id="stereo-rotate-title">Rotate to landscape</h2>
+      <p id="stereo-rotate-message">Stereo AR is available only in landscape orientation.</p>
+      <button id="btn-stereo-rotate-cancel" type="button" class="sheet-primary">Cancel</button>
     </div>
   </div>
   <div id="overlay">

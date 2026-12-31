@@ -41,16 +41,20 @@ export function createGazeMode({
     return enabled;
   }
 
-  function reset() {
+  function clearBoardHover() {
     pointer.reset();
+    handCursor?.hide();
+    hints.setHover?.(null);
+  }
+
+  function reset() {
+    clearBoardHover();
     if (lastPanelButton !== null) {
       lastPanelButton = null;
       questPanel?.setHoveredButton(null);
     }
     panelDwellStart = 0;
     syncReticle(false);
-    handCursor?.hide();
-    hints.setHover?.(null);
   }
 
   function update(ts) {
@@ -128,6 +132,7 @@ export function createGazeMode({
   return {
     update,
     setEnabled,
+    clearBoardHover,
     reset,
     get enabled() { return enabled; }
   };
