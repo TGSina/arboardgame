@@ -98,6 +98,52 @@ test('interaction emits onSelectionChange on select, switch, move, and clear wit
   assert.equal(interaction.selectedPiece, null);
 });
 
+test('boardView always highlights and lifts the selected piece, shows dragGhost colors, and clears on cancel', () => {
+  const game = new Game();
+  const boardRoot = new THREE.Group();
+  const boardView = new BoardView(game);
+  boardRoot.add(boardView.root);
+  const surface = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.4, 0.4).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial()
+  );
+  surface.position.y = SURFACE_Y;
+  boardRoot.add(surface);
+
+  const hints = new MoveHints({ root: boardRoot });
+  const animator = new MoveAnimator({ boardView, duration: 10 });
+  const sounds = [];
+  const interaction = createInteraction({
+    camera: new THREE.PerspectiveCamera(),
+    content: { boardRoot, surface, boardView },
+    game,
+    hints,
+    animator,
+    sound: { play: (name) => sounds.push(name) },
+    hud: { flashStatus() {}, setStatus() {}, setCheck() {} }
+  });
+
+  interaction.tapPiece('e2');
+  assert.equal(sounds.at(-1), 'select');
+  assert.equal(boardView.selectedPieceOverlay.visible, true);
+  assert.ok(boardView.getPieceInstance('white-p-e2').position.y > SURFACE_Y);
+  assert.equal(interaction.isLegalTarget('e4'), true);
+  assert.equal(interaction.isLegalTarget('e5'), false);
+
+  interaction.setDragGhost(interaction.selectedPiece, 0.025, 0.025, { valid: true });
+  assert.equal(boardView.dragGhost.visible, true);
+  assert.equal(boardView.dragGhost.material.color.getHex(), boardView.dragGhostValidColor);
+
+  interaction.setDragGhost(interaction.selectedPiece, 0.025, -0.025, { valid: false });
+  assert.equal(boardView.dragGhost.material.color.getHex(), boardView.dragGhostInvalidColor);
+
+  interaction.clearSelection({ playCancelSound: true });
+  assert.equal(sounds.at(-1), 'cancel');
+  assert.equal(boardView.selectedPieceOverlay.visible, false);
+  assert.equal(boardView.dragGhost.visible, false);
+  assert.equal(boardView.getPieceInstance('white-p-e2').position.y, SURFACE_Y);
+});
+
 test('HUD selected-piece readout and promotion dialog follow locale switches', () => {
   const selectedEl = makeElement();
   const hud = createHud({

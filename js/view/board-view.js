@@ -89,6 +89,49 @@ export class BoardView {
     this.promotionGhost.name = 'promotion-animation';
     this.promotionGhost.visible = false;
     this.root.add(this.promotionGhost);
+
+    // Always-on 3D selection highlight overlay on the active piece (never casts shadows).
+    this.selectedPieceId = null;
+    this.selectedPieceOverlay = new THREE.Mesh(
+      createPieceGeometry('p'),
+      new THREE.MeshStandardMaterial({
+        color: this.sceneTheme.selectedHint ?? 0xffc23d,
+        emissive: this.sceneTheme.selectedHint ?? 0xffc23d,
+        emissiveIntensity: 0.72,
+        transparent: true,
+        opacity: 0.46,
+        depthWrite: false,
+        roughness: 0.25
+      })
+    );
+    this.selectedPieceOverlay.name = 'selected-piece-highlight';
+    this.selectedPieceOverlay.castShadow = false;
+    this.selectedPieceOverlay.receiveShadow = false;
+    this.selectedPieceOverlay.visible = false;
+    this.root.add(this.selectedPieceOverlay);
+
+    // Lifted translucent piece preview rendered while dragging a pinched piece.
+    this.dragGhostValidColor = 0x22c472;
+    this.dragGhostInvalidColor = this.sceneTheme.captureHint ?? 0xef5a3c;
+    this.dragGhost = new THREE.Mesh(
+      createPieceGeometry('p'),
+      new THREE.MeshStandardMaterial({
+        color: this.dragGhostValidColor,
+        emissive: this.dragGhostValidColor,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        roughness: 0.28
+      })
+    );
+    this.dragGhost.name = 'pinch-drag-ghost';
+    this.dragGhost.castShadow = false;
+    this.dragGhost.receiveShadow = false;
+    this.dragGhost.renderOrder = 990;
+    this.dragGhost.visible = false;
+    this.root.add(this.dragGhost);
+
     this.root.add(this.modelDebug);
 
     applyPieceMaterialsTheme(this.sceneTheme);
@@ -124,6 +167,10 @@ export class BoardView {
   setTheme(themeOrId) {
     this.sceneTheme = typeof themeOrId === 'string' ? resolveTheme(themeOrId).scene : themeOrId;
     applyPieceMaterialsTheme(this.sceneTheme);
+    const selHex = this.sceneTheme.selectedHint ?? 0xffc23d;
+    this.selectedPieceOverlay.material.color.setHex(selHex);
+    this.selectedPieceOverlay.material.emissive.setHex(selHex);
+    this.dragGhostInvalidColor = this.sceneTheme.captureHint ?? 0xef5a3c;
     this.onChange?.();
   }
 
@@ -139,6 +186,8 @@ export class BoardView {
 
   syncFrom(game) {
     this.currentGame = game;
+    this.selectedPieceId = null;
+    this.selectedPieceOverlay.visible = false;
     this.pieceInstances.clear();
     this.pickIds.length = 0;
     this.pickMesh.count = 0;
@@ -223,6 +272,8 @@ export class BoardView {
     }
     this.captureGhost.geometry = geometries.p;
     this.promotionGhost.geometry = geometries.p;
+    this.selectedPieceOverlay.geometry = geometries.p;
+    this.dragGhost.geometry = geometries.p;
     if (this.modelDebug.visible) this.#updateModelDebug();
     this.onChange?.();
   }
@@ -309,6 +360,52 @@ export class BoardView {
     this.promotionGhost.position.set(x, y, z);
     this.promotionGhost.scale.setScalar(1);
     this.promotionGhost.visible = true;
+  }
+
+  setSelectedPiece(piece) {
+    if (this.selectedPieceId && (!piece || piece.id !== this.selectedPieceId)) {
+      const prev = this.pieceInstances.get(this.selectedPieceId);
+      if (prev) {
+        this.setPiecePose(this.selectedPieceId, prev.position.x, SURFACE_Y, prev.position.z, prev.rotationY, 1);
+      }
+      this.selectedPieceId = null;
+      this.selectedPieceOverlay.visible = false;
+    }
+    if (!piece?.id) return;
+    const inst = this.pieceInstances.get(piece.id);
+    if (!inst) return;
+    this.selectedPieceId = piece.id;
+    const liftedY = SURFACE_Y + 0.012;
+    this.setPiecePose(piece.id, inst.position.x, liftedY, inst.position.z, inst.rotationY, 1.04);
+    this.selectedPieceOverlay.geometry = this.modelGeometries?.[inst.type] ?? createPieceGeometry(inst.type);
+    this.selectedPieceOverlay.position.set(inst.position.x, liftedY, inst.position.z);
+    this.selectedPieceOverlay.rotation.set(0, inst.rotationY, 0);
+    this.selectedPieceOverlay.scale.setScalar(1.09);
+    this.selectedPieceOverlay.visible = true;
+  }
+
+  /** Shows a lifted translucent 3D piece preview while pinch-dragging (no shadow updates). */
+  setDragGhost(type, color, localX, localZ, { valid = true, neutral = false } = {}) {
+    if (!type || !Number.isFinite(localX) || !Number.isFinite(localZ)) {
+      this.clearDragGhost();
+      return;
+    }
+    this.dragGhost.geometry = this.modelGeometries?.[type] ?? createPieceGeometry(type);
+    const hex = neutral
+      ? (this.sceneTheme.selectedHint ?? 0xffc23d)
+      : valid
+        ? this.dragGhostValidColor
+        : this.dragGhostInvalidColor;
+    this.dragGhost.material.color.setHex(hex);
+    this.dragGhost.material.emissive.setHex(hex);
+    this.dragGhost.position.set(localX, SURFACE_Y + 0.045, localZ);
+    this.dragGhost.rotation.set(0, type === 'n' && color === 'black' ? Math.PI : 0, 0);
+    this.dragGhost.scale.setScalar(1.06);
+    this.dragGhost.visible = true;
+  }
+
+  clearDragGhost() {
+    this.dragGhost.visible = false;
   }
 
   setPromotionGhostPose(x, y, z, progress) {

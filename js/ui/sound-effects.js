@@ -1,6 +1,9 @@
 const CUES = Object.freeze({
   select: [
-    { frequency: 659.25, endFrequency: 880, start: 0, duration: 0.11, waveform: 'triangle', volume: 0.045 }
+    { frequency: 659.25, endFrequency: 880, start: 0, duration: 0.12, waveform: 'triangle', volume: 0.09 }
+  ],
+  cancel: [
+    { frequency: 330, endFrequency: 220, start: 0, duration: 0.11, waveform: 'triangle', volume: 0.05 }
   ],
   move: [
     { frequency: 392, start: 0, duration: 0.15, waveform: 'triangle', volume: 0.05 },

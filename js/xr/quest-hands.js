@@ -84,7 +84,7 @@ export function createQuestHands({
       rayLine,
       inputSource: null,
       connected: false,
-      pointer: createHandPointer({ dwellMs: 900, cooldownMs: 450 }),
+      pointer: createHandPointer({ dwellMs: 900, dwellGraceMs: 320, cooldownMs: 450 }),
       prevPanelPinch: false,
       lastSeenAt: -Infinity,
       holdingDropout: false,
@@ -93,13 +93,32 @@ export function createQuestHands({
       lastPinchExit: 0.046,
       lastSurfaceHit: false,
       lastDwellProgress: 0,
+      grabbedPiece: null,
       missUntil: 0
     };
   });
 
   let enabled = false;
+  let activator = 'pinch'; // 'pinch' | 'index'
   let activeHand = null;
   let lastHoveredButton = null;
+
+  function clearSlotGrab(slot, { cancelSelection = false, playCancelSound = false } = {}) {
+    const hadGrab = slot.grabbedPiece !== null;
+    slot.grabbedPiece = null;
+    interaction.clearDragGhost?.();
+    if (cancelSelection && hadGrab) {
+      interaction.clearSelection?.({ playCancelSound });
+    }
+  }
+
+  function canDwellOnSquare(square) {
+    if (!square || animator.busy) return false;
+    const sel = interaction.selectedSquare;
+    if (!sel) return Boolean(interaction.canSelectPiece?.(square));
+    if (square === sel) return false;
+    return Boolean(interaction.isLegalTarget?.(square) || interaction.canSelectPiece?.(square));
+  }
 
   for (const slot of hands) {
     slot.xrHand.addEventListener('connected', (event) => {
@@ -112,6 +131,7 @@ export function createQuestHands({
       slot.inputSource = null;
       slot.jointsMesh.visible = false;
       slot.rayLine.visible = false;
+      clearSlotGrab(slot, { cancelSelection: true, playCancelSound: false });
       slot.pointer.reset();
       slot.prevPanelPinch = false;
       slot.lastSeenAt = -Infinity;
@@ -134,6 +154,15 @@ export function createQuestHands({
     return enabled;
   }
 
+  function setActivator(nextMode) {
+    const normalized = nextMode === 'index' ? 'index' : 'pinch';
+    if (normalized === activator) return activator;
+    activator = normalized;
+    reset();
+    log(`quest hand activator -> ${activator}`);
+    return activator;
+  }
+
   function reset() {
     activeHand = null;
     if (lastHoveredButton !== null) {
@@ -143,6 +172,7 @@ export function createQuestHands({
     for (const slot of hands) {
       slot.jointsMesh.visible = false;
       slot.rayLine.visible = false;
+      clearSlotGrab(slot, { cancelSelection: true, playCancelSound: false });
       slot.pointer.reset();
       slot.prevPanelPinch = false;
       slot.lastSeenAt = -Infinity;
@@ -160,6 +190,7 @@ export function createQuestHands({
     if (!action || game.status().over || isBlocked()) return;
     if (animator.busy) {
       if (action === 'pinch-down') slot.pointer.deferPinchDown();
+      else if (action === 'drop' || action === 'release-same') clearSlotGrab(slot, { cancelSelection: true, playCancelSound: false });
       return;
     }
     const isMiss = (beforeSel, ok) => (
@@ -167,41 +198,56 @@ export function createQuestHands({
       || (ok && typeof ok === 'object' && ok.ok === false && ok.reason !== 'promotion-required')
     );
 
-    if (action === 'pinch-down' && to) {
-      if (!interaction.selectedSquare && interaction.canSelectPiece?.(to)) {
-        interaction.tapPiece(to);
-        slot.pointer.beginGrab(to);
-        log(`quest hand pinch-down grab ${to}`);
-      } else {
-        const piece = interaction.pieceAt?.(to);
-        const beforeSel = interaction.selectedSquare;
-        const ok = piece ? interaction.tapPiece(to) : interaction.tapSquare(to);
-        if (isMiss(beforeSel, ok)) {
+    if (activator === 'pinch') {
+      if (action === 'pinch-down' && to) {
+        if (interaction.canSelectPiece?.(to)) {
+          const piece = interaction.pieceAt?.(to);
+          if (piece) {
+            interaction.tapPiece(to);
+            if (interaction.selectedSquare === to) {
+              slot.grabbedPiece = { id: piece.id, type: piece.type, color: piece.color, square: to };
+              slot.pointer.beginGrab(to);
+              interaction.setDragGhost?.(slot.grabbedPiece, localPoint.x, localPoint.z, { neutral: true });
+              log(`quest hand pinch grab ${to}`);
+            }
+          }
+        } else {
           slot.missUntil = ts + MISS_FLASH_MS;
           log(`quest hand pinch miss ${to}`);
-        } else {
-          log(`quest hand pinch-down tap ${to}`);
         }
+      } else if (action === 'drop' && from) {
+        if (!to || !slot.lastSurfaceHit) {
+          clearSlotGrab(slot, { cancelSelection: true, playCancelSound: true });
+          slot.missUntil = ts + MISS_FLASH_MS;
+          log(`quest hand pinch drop off-board cancel ${from}`);
+          return;
+        }
+        const ok = interaction.tapSquare(to);
+        if (isMiss(from, ok)) {
+          clearSlotGrab(slot, { cancelSelection: true, playCancelSound: true });
+          slot.missUntil = ts + MISS_FLASH_MS;
+          log(`quest hand pinch illegal drop cancel ${from}->${to}`);
+        } else {
+          slot.grabbedPiece = null;
+          interaction.clearDragGhost?.();
+          log(`quest hand drop ${from}->${to}`);
+        }
+      } else if (action === 'release-same' && from) {
+        clearSlotGrab(slot, { cancelSelection: true, playCancelSound: true });
+        log(`quest hand release-same cancel ${from}`);
       }
-    } else if (action === 'drop' && from && to) {
-      const ok = interaction.tapSquare(to);
-      if (isMiss(from, ok)) {
-        slot.missUntil = ts + MISS_FLASH_MS;
-        log(`quest hand drop miss ${from}->${to}`);
-      } else {
-        log(`quest hand drop ${from}->${to}`);
-      }
-    } else if (action === 'release-same' && from) {
-      log(`quest hand release-same ${from}`);
-    } else if (action === 'dwell' && to) {
+      return;
+    }
+
+    if (action === 'dwell' && to) {
       const piece = interaction.pieceAt?.(to);
       const beforeSel = interaction.selectedSquare;
       const ok = piece ? interaction.tapPiece(to) : interaction.tapSquare(to);
       if (isMiss(beforeSel, ok)) {
         slot.missUntil = ts + MISS_FLASH_MS;
-        log(`quest hand dwell miss ${to}`);
+        log(`quest hand index dwell miss ${to}`);
       } else {
-        log(`quest hand dwell ${to}`);
+        log(`quest hand index dwell ${to}`);
       }
     }
   }
@@ -269,6 +315,7 @@ export function createQuestHands({
         slot.lastSurfaceHit = false;
         slot.lastDwellProgress = 0;
         slot.rayLine.visible = false;
+        clearSlotGrab(slot, { cancelSelection: true, playCancelSound: false });
         slot.pointer.reset();
         continue;
       }
@@ -332,23 +379,32 @@ export function createQuestHands({
         const rowFloat = localPoint.z / SQUARE + 4;
         const square = squarePos ? colRowToSquare(squarePos.col, squarePos.row) : null;
 
+        const isPinchMode = activator === 'pinch';
         const result = slot.pointer.update({
           square,
           colFloat,
           rowFloat,
-          pinchActive: isPinching,
-          allowDwell: isPointing,
+          pinchActive: isPinchMode ? isPinching : false,
+          allowDwell: !isPinchMode && isPointing && canDwellOnSquare(square),
           timestamp: ts
         });
         slot.lastDwellProgress = result.dwellProgress;
+        if (isPinchMode && result.grabbing && slot.grabbedPiece) {
+          const onOrigin = result.square === slot.grabbedPiece.square;
+          const isLegal = !onOrigin && Boolean(interaction.isLegalTarget?.(result.square, slot.grabbedPiece.square));
+          interaction.setDragGhost?.(slot.grabbedPiece, localPoint.x, localPoint.z, {
+            neutral: onOrigin,
+            valid: isLegal
+          });
+        }
 
         hints.setHover?.(result.square);
         handCursor?.show({
           localX: localPoint.x,
           localZ: localPoint.z,
-          grabbing: result.grabbing,
-          pinching: result.pinching,
-          dwellProgress: result.dwellProgress,
+          grabbing: isPinchMode && result.grabbing,
+          pinching: isPinchMode && result.pinching,
+          dwellProgress: isPinchMode ? 0 : result.dwellProgress,
           showOrb: true,
           miss: ts < slot.missUntil
         });
@@ -356,8 +412,11 @@ export function createQuestHands({
       } else if (slot === activeHand || slot.pointer.grabbing || slot.pointer.pinching || slot.pointer.pendingPinchDown) {
         slot.lastSurfaceHit = false;
         slot.lastDwellProgress = 0;
-        if (slot.pointer.grabbing && !isPinching) slot.pointer.cancelGrab();
-        slot.pointer.update({ square: null, pinchActive: isPinching, allowDwell: false, timestamp: ts });
+        if (slot.pointer.grabbing && !isPinching) {
+          slot.pointer.cancelGrab();
+          clearSlotGrab(slot, { cancelSelection: true, playCancelSound: true });
+        }
+        slot.pointer.update({ square: null, pinchActive: activator === 'pinch' ? isPinching : false, allowDwell: false, timestamp: ts });
       }
     }
 
@@ -396,9 +455,11 @@ export function createQuestHands({
   return {
     update,
     setEnabled,
+    setActivator,
     reset,
     getSelectionTelemetry,
     hands,
+    get activator() { return activator; },
     get enabled() { return enabled; },
     get connected() { return hands.some((h) => h.connected); }
   };

@@ -15,10 +15,10 @@ export function createSheetController({
   platform = null,
   getDebug = () => false,
   getAnchor = () => true,
+  getStereo = () => false,
   onToggleDebug = () => {},
   onToggleAnchor = () => {},
-  onResetTransform = () => {},
-  onZoom = () => {},
+  onToggleStereo = () => {},
   onClose = () => {}
 }) {
   let mode = null; // null | 'rules' | 'settings'
@@ -55,8 +55,9 @@ export function createSheetController({
       <div class="sheet-section">
         <h3>${L('کنترل با دست و نگاه', 'Hand & Gaze Control')}</h3>
         <ul>
-          <li>${L('نیشگون (شست و اشاره): برداشتن مهره خودی و رها کردن در خانه مقصد، یا دو بار نیشگون.', 'Pinch (thumb & index): grab your piece and release on the target square, or pinch-tap both squares.')}</li>
-          <li>${L('اشاره یا نگاه ثابت: حدود ۰.۸ ثانیه روی یک خانه بمانید تا انتخاب شود.', 'Point or gaze: hold steady on a square for 0.8 s to select or move.')}</li>
+          <li>${L('حالت نیشگون: مهره را با نیشگون بسته بگیرید، پیش‌نمایش مهره را به خانه مقصد ببرید و رها کنید؛ باز شدن زودهنگام نیشگون انتخاب را لغو می‌کند.', 'Pinch mode: grab your piece with a closed pinch, carry the preview to a legal square, and release; opening early cancels the selection.')}</li>
+          <li>${L('حالت اشاره: انگشت اشاره را روی مهره خودی و سپس خانه مقصد مجاز نگه دارید تا پس از مکث کوتاه انتخاب یا حرکت انجام شود.', 'Index mode: hold your index finger steady on your piece and then on a legal destination square to select or move.')}</li>
+          <li>${L('انتخاب با نگاه و حالت دوچشمی: نگاه ثابت روی یک خانه برای ۰.۸ ثانیه انتخاب یا حرکت انجام می‌دهد. حالت دوچشمی فقط در وضعیت افقی گوشی فعال می‌شود.', 'Gaze & Stereo AR: hold gaze on a square for 0.8 s to select or move. Stereo AR is landscape-only and lets you gaze to place the board first.')}</li>
         </ul>
       </div>
     `;
@@ -67,6 +68,9 @@ export function createSheetController({
     const locale = getLocale();
     const debugOn = getDebug();
     const anchorOn = getAnchor();
+    const stereoOn = getStereo();
+    const activator = snap.handActivator === 'index' ? 'index' : 'pinch';
+    const handSupported = !platform || platform.capabilities.webxrAR;
 
     titleEl.textContent = L('تنظیمات', 'Settings');
     closeBtn.textContent = L('تایید', 'Done');
@@ -126,38 +130,61 @@ export function createSheetController({
           </span>
         </label>
         <label class="opt-row">
-          <input type="checkbox" data-setting="handMode" ${snap.handMode ? 'checked' : ''} ${platform && !platform.capabilities.webxrAR ? 'disabled' : ''}>
+          <input type="checkbox" data-setting="handMode" ${snap.handMode ? 'checked' : ''} ${handSupported ? '' : 'disabled'}>
           <span>
             <strong>${L('کنترل با حرکت دست', 'Hand-gesture control')}</strong>
             <small>${platform?.isQuest
-              ? L('ردیابی سه‌بعدی دست متا کوئست ۳ (XRHand)', 'Native Meta Quest 3 3D hand tracking (XRHand)')
+              ? L('ردیابی سه‌بعدی دست متا کوئست ۳', 'Native Meta Quest 3 3D hand tracking')
               : platform?.capabilities?.cameraHandTracking
                 ? L('تشخیص دست روی دستگاه با دوربین واقعیت افزوده', 'On-device AR camera hand tracking (restart AR if toggled mid-session)')
                 : L('روی این مرورگر هنوز در دسترس نیست', 'Not available in this browser yet')}</small>
           </span>
         </label>
+        ${snap.handMode && handSupported ? `
+          <div class="setting-sub">
+            <div class="setting-row">
+              <span>${L('حالت انتخاب با دست', 'Hand gesture mode')}</span>
+              <div class="seg-group" role="group" aria-label="${L('حالت انتخاب با دست', 'Hand gesture mode')}">
+                <button type="button" class="seg-btn${activator === 'pinch' ? ' active' : ''}" data-hand-activator="pinch" aria-pressed="${activator === 'pinch'}">${L('نیشگون', 'Pinch')}</button>
+                <button type="button" class="seg-btn${activator === 'index' ? ' active' : ''}" data-hand-activator="index" aria-pressed="${activator === 'index'}">${L('اشاره', 'Index')}</button>
+              </div>
+            </div>
+            <small class="setting-sub-hint">${activator === 'pinch'
+              ? L('مهره را با نیشگون بگیرید، نگه دارید و در خانه مقصد رها کنید؛ باز شدن زودهنگام انتخاب را لغو می‌کند.', 'Grab with a closed pinch and release on a legal square; opening early cancels the selection.')
+              : L('انگشت اشاره را روی مهره یا خانه مقصد مجاز نگه دارید تا پس از مکث کوتاه انتخاب یا حرکت شود.', 'Hold your index finger steady on a legal piece or destination square to select or move.')}</small>
+            <label class="opt-row opt-row-compact">
+              <input type="checkbox" data-setting="handDebugChip" ${snap.handDebugChip ? 'checked' : ''}>
+              <span>
+                <strong>${L('پنل نمایش ژست دست', 'Hand gesture status panel')}</strong>
+                <small>${L('نمایش اسکلت و وضعیت لحظه‌ای دست روی صفحه', 'Show live hand skeleton and gesture readout on screen')}</small>
+              </span>
+            </label>
+          </div>
+        ` : ''}
         <label class="opt-row">
           <input type="checkbox" data-setting="gazeMode" ${snap.gazeMode ? 'checked' : ''}>
           <span>
             <strong>${L('انتخاب با نگاه', 'Gaze selection')}</strong>
-            <small>${L('نشانه‌گر وسط صفحه با مکث ۰.۸ ثانیه‌ای — مناسب حالت بدون لمس و هدست VR Box', 'Center reticle with 0.8 s hold — hands-free & VR Box')}</small>
+            <small>${L('نشانه‌گر وسط صفحه با مکث ۰.۸ ثانیه‌ای برای بازی بدون لمس', 'Center reticle with 0.8 s hold for hands-free play')}</small>
+          </span>
+        </label>
+        <label class="opt-row">
+          <input type="checkbox" data-stereo-toggle ${stereoOn ? 'checked' : ''}>
+          <span>
+            <strong>${L('واقعیت افزوده دوچشمی', 'Stereo AR')}</strong>
+            <small>${L('فقط در حالت افقی گوشی؛ ابتدا سطح را با نگاه انتخاب کنید و سپس با نگاه بازی کنید.', 'Landscape only; gaze to place the board, then gaze to play.')}</small>
           </span>
         </label>
       </div>
 
       <div class="sheet-section">
-        <h3>${L('تنظیمات صفحه و ابزار فنی', 'Board & Diagnostics')}</h3>
+        <h3>${L('ابزار اشکال‌زدایی', 'Diagnostics')}</h3>
         <div class="sheet-inline-actions">
-          <button type="button" class="sheet-pill-btn" data-board-action="zoom-out">${L('کوچک‌تر', 'Smaller')}</button>
-          <button type="button" class="sheet-pill-btn" data-board-action="zoom-in">${L('بزرگ‌تر', 'Larger')}</button>
-          <button type="button" class="sheet-pill-btn" data-board-action="reset-transform">${L('بازنشانی صفحه', 'Reset transform')}</button>
-        </div>
-        <div class="sheet-inline-actions" style="margin-top:8px;">
           <button type="button" class="sheet-pill-btn${debugOn ? ' active' : ''}" data-board-action="toggle-debug" aria-pressed="${debugOn}">
             ${debugOn ? L('پنل اشکال‌زدایی: روشن', 'Debug HUD: ON') : L('پنل اشکال‌زدایی: خاموش', 'Debug HUD: OFF')}
           </button>
           <button type="button" class="sheet-pill-btn${anchorOn ? ' active' : ''}" data-board-action="toggle-anchor" aria-pressed="${anchorOn}" ${debugOn ? '' : 'hidden'}>
-            ${anchorOn ? L('تکیه‌گاه AR: روشن', 'Anchor: ON') : L('تکیه‌گاه AR: خاموش', 'Anchor: OFF')}
+            ${anchorOn ? L('تکیه‌گاه: روشن', 'Anchor: ON') : L('تکیه‌گاه: خاموش', 'Anchor: OFF')}
           </button>
         </div>
       </div>
@@ -179,7 +206,7 @@ export function createSheetController({
   }
 
   bodyEl.addEventListener?.('click', (event) => {
-    const target = event.target?.closest?.('[data-theme-pick], [data-locale-pick], [data-board-action]');
+    const target = event.target?.closest?.('[data-theme-pick], [data-locale-pick], [data-hand-activator], [data-board-action]');
     if (!target) return;
     if (target.dataset.themePick) {
       settings.set('theme', target.dataset.themePick);
@@ -191,11 +218,13 @@ export function createSheetController({
       renderSettings();
       return;
     }
+    if (target.dataset.handActivator) {
+      settings.set('handActivator', target.dataset.handActivator);
+      renderSettings();
+      return;
+    }
     const action = target.dataset.boardAction;
-    if (action === 'zoom-in') onZoom(1);
-    else if (action === 'zoom-out') onZoom(-1);
-    else if (action === 'reset-transform') onResetTransform();
-    else if (action === 'toggle-debug') {
+    if (action === 'toggle-debug') {
       onToggleDebug();
       renderSettings();
     } else if (action === 'toggle-anchor') {
@@ -206,6 +235,12 @@ export function createSheetController({
 
   bodyEl.addEventListener?.('change', (event) => {
     const input = event.target;
+    if (input?.dataset && 'stereoToggle' in input.dataset) {
+      const next = Boolean(input.checked);
+      close();
+      onToggleStereo(next);
+      return;
+    }
     const key = input?.dataset?.setting;
     if (!key) return;
     settings.set(key, Boolean(input.checked));

@@ -17,13 +17,18 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     return game.pieces().find((piece) => piece.square === square) ?? null;
   }
 
-  function clearSelection() {
+  function clearSelection({ playCancelSound = false } = {}) {
     const hadSelection = selectedSquare !== null || selectedPiece !== null;
     selectedSquare = null;
     selectedPiece = null;
     hints.clearTargets();
     hints.setSelected(null);
-    if (hadSelection) onSelectionChange?.(null);
+    boardView.setSelectedPiece?.(null);
+    boardView.clearDragGhost?.();
+    if (hadSelection) {
+      if (playCancelSound) sound?.play('cancel');
+      onSelectionChange?.(null);
+    }
   }
 
   function selectPiece(piece) {
@@ -31,8 +36,14 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     selectedPiece = { id: piece.id, type: piece.type, color: piece.color, square: piece.square };
     hints.setSelected(piece.square);
     hints.setTargets(game.legalTargetsFrom(piece.square));
+    boardView.setSelectedPiece?.(selectedPiece);
     sound?.play('select');
     onSelectionChange?.({ ...selectedPiece });
+  }
+
+  function isLegalTarget(square, fromSquare = selectedSquare) {
+    if (!fromSquare || !square) return false;
+    return game.legalMovesFrom(fromSquare).some((move) => move.to === square);
   }
 
   function snapshotPieces() {
@@ -61,6 +72,7 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
 
     if (candidates.some((move) => move.promotion) && !promotion) {
       pendingPromotion = { from: selectedSquare, to };
+      boardView.clearDragGhost?.();
       onPromotionRequired?.(game.turn());
       return { ok: false, reason: 'promotion-required' };
     }
@@ -200,6 +212,17 @@ export function createInteraction({ camera, getXRCamera, controller, content, ga
     canSelectPiece(square) {
       const piece = pieceAt(square);
       return Boolean(piece && piece.color === game.turn());
+    },
+    isLegalTarget,
+    setDragGhost(piece, localX, localZ, opts) {
+      if (!piece) {
+        boardView.clearDragGhost?.();
+        return;
+      }
+      boardView.setDragGhost?.(piece.type, piece.color, localX, localZ, opts);
+    },
+    clearDragGhost() {
+      boardView.clearDragGhost?.();
     },
     choosePromotion,
     cancelPromotion,

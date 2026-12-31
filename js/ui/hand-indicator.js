@@ -50,10 +50,23 @@ export function createHandIndicator({
   let lastDraw = 0;
   let lastStatus = '';
   let visible = false;
+  let debugVisible = false;
   let cssWidth = 0;
   let cssHeight = 0;
   let lostReported = false;
   let playing = false;
+
+  function isStatusBlocking(state) {
+    return state === 'loading' || state === 'unavailable' || state === 'error';
+  }
+
+  function syncVisibility() {
+    const showChip = visible && (debugVisible || isStatusBlocking(lastStatus));
+    const showCanvas = visible && debugVisible;
+    chip.hidden = !showChip;
+    canvas.hidden = !showCanvas;
+    if (!showCanvas) clearCanvas();
+  }
 
   function setStatus(state, nextTitle, nextDetail) {
     chip.dataset.state = state;
@@ -69,6 +82,7 @@ export function createHandIndicator({
     title.textContent = nextTitle;
     detail.textContent = nextDetail;
     lastStatus = state;
+    syncVisibility();
   }
 
   function resize() {
@@ -100,13 +114,15 @@ export function createHandIndicator({
     hasCurrent = true;
   }
 
-  function setHand(hand) {
+  function setHand(hand, extraDetail = '') {
     if (!hand?.landmarks || hand.landmarks.length < 21) return;
     target = hand.landmarks;
     lastSeen = performance.now();
     lostReported = false;
     if (!hasCurrent) copyTarget();
-    setStatus('detected', L('دست شناسایی شد', 'Hand detected'), formatHandDetail(hand));
+    const baseDetail = formatHandDetail(hand);
+    const fullDetail = extraDetail ? `${baseDetail} — ${extraDetail}` : baseDetail;
+    setStatus('detected', L('دست شناسایی شد', 'Hand detected'), fullDetail);
   }
 
   function clearHand() {
@@ -180,7 +196,7 @@ export function createHandIndicator({
   }
 
   function tick(now = performance.now()) {
-    if (!visible) return;
+    if (!visible || !debugVisible) return;
     if (canvas.width === 0 || cssWidth === 0) resize();
 
     if (target) {
@@ -203,22 +219,25 @@ export function createHandIndicator({
 
   function show() {
     visible = true;
-    canvas.hidden = false;
-    chip.hidden = false;
     resize();
+    syncVisibility();
   }
 
   function hide() {
     visible = false;
-    canvas.hidden = true;
-    chip.hidden = true;
     target = null;
     hasCurrent = false;
     lostReported = false;
-    clearCanvas();
+    syncVisibility();
     if (lastStatus === 'detected') {
       setStatus('ready', L('کنترل دست', 'Hand control'), L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera'));
     }
+  }
+
+  function setDebugVisible(on) {
+    debugVisible = Boolean(on);
+    if (visible && debugVisible) resize();
+    syncVisibility();
   }
 
   function reset() {
@@ -246,10 +265,12 @@ export function createHandIndicator({
     setReady: () => setStatus('ready', L('کنترل دست', 'Hand control'), L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera')),
     setUnavailable: (message) => setStatus('unavailable', L('کنترل دست در دسترس نیست', 'Hand control unavailable'), message),
     setError: (message) => setStatus('error', L('خطا در کنترل دست', 'Hand control failed'), message),
+    setDebugVisible,
     setPlaying: (on) => {
       playing = Boolean(on);
       canvas.classList?.toggle?.('is-playing', playing);
     },
-    get visible() { return visible; }
+    get visible() { return visible; },
+    get debugVisible() { return debugVisible; }
   };
 }

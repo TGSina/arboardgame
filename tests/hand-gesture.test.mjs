@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   HAND_CONNECTIONS,
   classifyHand,
-  detectFingers
+  detectFingers,
+  matchIndexPoint,
+  matchPinch
 } from '../js/input/hand-gesture.js';
 import { formatHandDetail } from '../js/ui/hand-indicator.js';
 
@@ -92,4 +94,63 @@ test('the visible chip detail names the gesture, finger count, and hand', () => 
   );
   assert.equal(formatHandDetail({ label: 'Fist', fingersUp: 0, handedness: 'Right' }),
     'Fist — 0 fingers — right hand');
+});
+
+test('matchIndexPoint detects pointing with thumb near index tip and 3D foreshortening while rejecting fists and victory', () => {
+  // Standard pointing pose with relaxed thumb sitting right next to index tip in 2D.
+  const pointThumbNear = hand({ extended: [false, true, false, false, false] });
+  pointThumbNear[4] = { x: 0.39, y: 0.40 };
+  pointThumbNear[3] = { x: 0.40, y: 0.50 };
+  const idxRes = matchIndexPoint(pointThumbNear, { aspect: 0.56, useZ: true });
+  assert.equal(idxRes.active, true);
+  assert.equal(idxRes.reason, 'ok');
+  assert.ok(idxRes.confidence > 0.3);
+
+  // Foreshortened 3D pointing straight toward the board: tiny 2D extension, clear 3D straightness in z.
+  const foreshortened = hand({ extended: [false, false, false, false, false] }).map((p) => ({ ...p, z: 0 }));
+  foreshortened[0] = { x: 0.50, y: 0.72, z: 0.12 };
+  foreshortened[9] = { x: 0.50, y: 0.52, z: 0.04 };
+  foreshortened[5] = { x: 0.45, y: 0.54, z: 0.04 };
+  foreshortened[6] = { x: 0.45, y: 0.51, z: -0.04 };
+  foreshortened[7] = { x: 0.45, y: 0.49, z: -0.11 };
+  foreshortened[8] = { x: 0.45, y: 0.47, z: -0.18 };
+  // Thumb overlaps index in 2D but not in 3D
+  foreshortened[4] = { x: 0.45, y: 0.47, z: 0.02 };
+  assert.equal(matchIndexPoint(foreshortened, { aspect: 0.56, useZ: true }).active, true);
+
+  // Closed fist and victory pose must NOT match index mode.
+  const fist = hand({ extended: [false, false, false, false, false] });
+  assert.equal(matchIndexPoint(fist).active, false);
+  const victory = hand({ extended: [false, true, true, false, false] });
+  assert.equal(matchIndexPoint(victory).active, false);
+  assert.equal(matchIndexPoint(victory).reason, 'multi-finger');
+});
+
+test('matchPinch distinguishes closed pinch with hysteresis from fist and open hand', () => {
+  const pinchHand = hand({ extended: [true, true, false, false, false], pinch: true });
+  const enterMatch = matchPinch(pinchHand, { aspect: 1, useZ: false, wasPinching: false });
+  assert.equal(enterMatch.active, true);
+  assert.equal(enterMatch.reason, 'pinch');
+
+  // Hysteresis keeps pinch alive between enter (0.45) and exit (0.62).
+  const loosening = hand({ extended: [true, true, false, false, false] });
+  loosening[4] = { x: 0.42, y: 0.55 };
+  loosening[8] = { x: 0.52, y: 0.55 }; // ratio = 0.10 / 0.20 = 0.50
+  assert.equal(matchPinch(loosening, { aspect: 1, useZ: false, wasPinching: false }).active, false);
+  assert.equal(matchPinch(loosening, { aspect: 1, useZ: false, wasPinching: true }).active, true);
+
+  // Closed fist where thumb touches curled index tip MUST be rejected.
+  const tightFist = hand({ extended: [false, false, false, false, false] });
+  tightFist[5] = { x: 0.44, y: 0.70 };
+  tightFist[6] = { x: 0.44, y: 0.64 };
+  tightFist[7] = { x: 0.45, y: 0.69 };
+  tightFist[8] = { x: 0.46, y: 0.73 };
+  tightFist[3] = { x: 0.44, y: 0.73 };
+  tightFist[4] = { x: 0.47, y: 0.73 };
+  tightFist[10] = { x: 0.50, y: 0.63 }; tightFist[12] = { x: 0.50, y: 0.74 };
+  tightFist[14] = { x: 0.56, y: 0.65 }; tightFist[16] = { x: 0.55, y: 0.75 };
+  tightFist[18] = { x: 0.62, y: 0.68 }; tightFist[20] = { x: 0.60, y: 0.77 };
+  const fistRes = matchPinch(tightFist, { aspect: 1, useZ: false, wasPinching: false });
+  assert.equal(fistRes.active, false);
+  assert.equal(fistRes.reason, 'fist');
 });

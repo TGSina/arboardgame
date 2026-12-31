@@ -19,6 +19,8 @@ const prefersReducedMotion = () => {
   }
 };
 
+const HAND_ACTIVATORS = Object.freeze(['pinch', 'index']);
+
 export function createSettingsStore({ initial = {}, persist = true } = {}) {
   const defaults = {
     sound: true,
@@ -28,6 +30,8 @@ export function createSettingsStore({ initial = {}, persist = true } = {}) {
     rulesSeen: false,
     coachSeen: false,
     handMode: false,
+    handActivator: 'pinch',
+    handDebugChip: false,
     gazeMode: false
   };
 
@@ -47,6 +51,7 @@ export function createSettingsStore({ initial = {}, persist = true } = {}) {
     ...initial
   };
   if (!THEME_IDS.includes(state.theme)) state.theme = DEFAULT_THEME;
+  if (!HAND_ACTIVATORS.includes(state.handActivator)) state.handActivator = 'pinch';
 
   const listeners = new Set();
 
@@ -66,7 +71,8 @@ export function createSettingsStore({ initial = {}, persist = true } = {}) {
   function set(key, value, { persist: shouldPersist = true } = {}) {
     if (!(key in defaults)) return state[key];
     if (key === 'theme' && !THEME_IDS.includes(value)) return state.theme;
-    const normalized = key === 'theme' ? value : Boolean(value);
+    if (key === 'handActivator' && !HAND_ACTIVATORS.includes(value)) return state.handActivator;
+    const normalized = key === 'theme' || key === 'handActivator' ? value : Boolean(value);
     if (state[key] === normalized) return normalized;
     state[key] = normalized;
     if (shouldPersist) save();
