@@ -19,9 +19,11 @@ Query options are case-sensitive. Add them after the page name with `?`, and joi
 | `outlines=0` | Hides the piece outline meshes to cut piece draw calls and triangles in half. Default is on. |
 | `quest=1\|0` | Forces Meta Quest controller + 3D helper workflow on (`1`) or off (`0`). Auto-detected by default on Quest Browser (`OculusBrowser` / `Quest` user agents); Android phones remain unchanged. |
 | `hands=1\|0` | Pre-enables (`1`) or disables (`0`) hand-gesture interaction on start. Also toggleable via the in-game **Hand** toolbar button or **Settings** sheet. On Android Chrome, requests optional `camera-access` for on-device MediaPipe tracking; on Meta Quest 3, enables native WebXR `hand-tracking` (`XRHand`). Camera frames stay on the device. |
-| `handgpu=1` | Asks MediaPipe for its GPU delegate instead of the default CPU delegate. Try it only if hand detection on Android feels slow; GPU + AR rendering may compete and some devices fail to initialize it (the app falls back to CPU). |
-| `gaze=1\|0` | Pre-enables (`1`) or disables (`0`) hands-free **Gaze dwell** selection (screen-center reticle, 0.8 s dwell). Also toggleable in the **Settings** sheet (foundation for Stereo AR / VR Box mode and hands-free fallback). |
-| `stereo=1` | Reserves the Stereo AR / VR Box mode flag (documented in `docs/PLATFORM_MATRIX.md`; side-by-side stereo rendering is scheduled after M8). |
+| `handgpu=1` | Asks MediaPipe for its GPU delegate instead of the default CPU delegate. On Galaxy A56 (Android 17, Chrome 159), GPU proved **slower than default CPU**; keep CPU as the default. |
+| `gaze=1\|0` | Pre-enables (`1`) or disables (`0`) hands-free **Gaze selection** (screen-center reticle, 0.8 s hold). Also toggleable in the **Settings** sheet and enabled automatically inside Stereo AR mode. |
+| `stereo=1` | Launches non-WebXR **Camera + Side-by-Side Stereo AR (VR Box)** mode (`getUserMedia` + `StereoCamera` + `DeviceOrientation` + dual gaze reticles). Also available from the landing screen button on mobile devices. |
+| `ipd=<0.04..0.08>` | Tunes eye separation (meters) for Stereo AR mode. Default is `0.064`. |
+| `host=<origin>` | Activates the dormant Contract 43 `{ m3: 1 }` `postMessage` bridge (`js/net/host-link.js`). Test locally in a browser via `tools/mock-3miz-host.html`. |
 | `mode=3d` | Launches the non-AR 3D tabletop view directly (also auto-enabled when WebXR `immersive-ar` is unsupported). Drag to orbit, pinch or scroll wheel to zoom, tap squares to play. |
 | `showcase=1` | Enables Contract 43 `CS-35` live-preview embed mode: hides all HUD/controls/dialogs, mutes audio, caps pixel ratio at `1×` and rendering at `≤ 30 fps`, and gently orbits the centered 3D board. |
 | `host=<origin>` | Dormant unless set. Enables the Contract 43 `postMessage` (`{ m3: 1 }`) bridge (`js/net/host-link.js`) strictly pinned to `<origin>`. Standalone play is unchanged when omitted. |

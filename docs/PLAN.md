@@ -9,7 +9,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 
 ## 0. Working Rules
 
-1. **Zero logic regression:** `npm test` (112 tests passing as of 2026-12-29) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
+1. **Zero logic regression:** `npm test` (115 tests passing as of 2026-12-31) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
 2. **Pure rules stay pure:** `js/core/game.js` and `js/core/squares.js` remain free of DOM, Three.js, and WebXR imports.
 3. **No mandatory build step in standalone mode:** Continue supporting direct ES modules in `index.html` while keeping a clean entry/bundle structure compatible with `templates/game-bundle` (`game.json`, `manifest.json`, Vite/rollup packager if deployed to 3miz).
 4. **3miz Design Fidelity:**
@@ -22,7 +22,8 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 
 ## 1. Platform Compatibilization Milestones (New)
 
-### P0: Theme System, Typography & Design Tokens 🧪
+### P0: Theme System, Typography & Design Tokens ✅
+*(Confirmed OK on Galaxy A56 Chrome 159, 2026-12-31)*
 **Goal:** Align visual language (colors, fonts, borders, shadows, buttons, dialogs) with 3miz without altering any AR or chess behavior.
 **Work:**
 - Vendor open-source `Vazirmatn` (`woff2`) into `lib/fonts/` (and hook `IRANYekanX` CSS font-face for 3miz deployment without shipping proprietary font files outside 3miz's licensed origin).
@@ -34,7 +35,8 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
   - `classic` (preserves original `#3f7d3a` / `#f5ecd0` tournament board)
 **Exit:** Visual parity with 3miz UI tokens on light/dark/AR overlay; zero gameplay or WebXR change; unit tests for `applyTheme` and 3D theme presets pass.
 
-### P1: Bilingual i18n (`fa` RTL / `en` LTR) & Persian Numerals 🧪
+### P1: Bilingual i18n (`fa` RTL / `en` LTR) & Persian Numerals ✅
+*(Confirmed OK on Galaxy A56 Chrome 159, 2026-12-31)*
 **Goal:** Make every UI string, dialog, status message, and fallback screen bilingual (`fa` + `en`) with automatic RTL/LTR layout.
 **Work:**
 - Create `js/ui/i18n.js` modeled on `@3miz/game-ui/core` (`setLocale`, `L(fa, en)`, `num()` for Persian digits `۰–۹`, `dir` switching on `<html>`).
@@ -44,7 +46,8 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 - Enforce `letter-spacing: 0` and `text-transform: none` in RTL so Persian characters never break.
 **Exit:** Switching `?locale=fa` and `?locale=en` renders natural Persian and English across all HUD states and dialogs without text clipping at `347×553` and `360px` widths.
 
-### P2: 3miz HUD Ergonomics, Settings/Rules Sheets & Audio Controls 🧪
+### P2: 3miz HUD Ergonomics, Settings/Rules Sheets & Audio Controls ✅
+*(Confirmed OK on Galaxy A56 Chrome 159, 2026-12-31; internal `M8` / `(Gaze dwell)` user-facing labels removed)*
 **Goal:** Declutter the AR HUD to match 3miz's tool-bar + bottom-sheet UX while keeping Play/Edit/Re-place fast to reach.
 **Work:**
 - Replace generic text buttons with crisp Tabler-compatible inline SVG icons (respecting 3miz's one-icon-one-meaning rule) and a compact tool cluster: **Rules (book)**, **Settings (gear)**, **Sound toggle**, **Edit/Play board mode**, **Re-place**.
@@ -55,7 +58,8 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 - Update `#game-dialog` to support `end_ui` style slots (winner summary + New game / Rematch / Replay / Back to games).
 **Exit:** Clean unobstructed AR viewport on phones; Settings/Rules sheets never leak taps (`beforexrselect`); sound mute & preferences persist and pass unit tests.
 
-### P3: Non-AR 3D Tabletop Fallback & 3miz `?showcase=1` Support 🧪
+### P3: Non-AR 3D Tabletop Fallback & 3miz `?showcase=1` Support ✅
+*(Confirmed on mobile Chrome & desktop Firefox, 2026-12-31; warm radial showcase backdrop added)*
 **Goal:** Eliminate the dead-end fallback when WebXR is unavailable (desktops, iOS Safari, unsupported browsers, or 3miz homepage live preview) by rendering the exact same 3D board and pieces on a standard interactive 3D camera stage.
 **Work:**
 - Add a lightweight **3D Tabletop Camera mode** (`js/xr/tabletop-fallback.js`) that activates when `immersive-ar` is unsupported or `?mode=3d` is passed — using the exact same `boardScene`, `boardView`, `MoveHints`, `MoveAnimator`, and `core/game.js`.
@@ -71,7 +75,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
   - Handshake: `loaded` → `init` (`locale`, `dir`, `theme`, `sound`, `reduced_motion`, `me.seat`, `participants`, `packs`) → `ready ({ shows_end: true, end_ui: true })`.
   - Input/State: routes `tryMove` / `resign` through `host.cmd()` when embedded, and applies remote `state` snapshots/deltas to `core/game.js` + `MoveAnimator` (keeping local hot-seat mode when running standalone without `?host=`).
   - Host events: `audio { duck }`, `visibility`, `resize`, `end_actions` / `end_action`, `leave`, `haptic`, `toast`.
-- Add `manifest.json` and `game.json` descriptors (Contract 30 & 36) plus a packaging script (`tools/build-3miz-bundle.mjs`) that outputs a compliant ZIP bundle.
+- Add `manifest.json` and `game.json` descriptors (Contract 30 & 36) plus a packaging script (`tools/build-3miz-bundle.mjs`) that outputs a compliant ZIP bundle. Local interactive test harness added at `tools/mock-3miz-host.html`.
 - Document the two small 3miz host-side updates required for in-iframe WebXR:
   1. Add `xr-spatial-tracking` (and optional `camera`) to `<iframe allow="autoplay; fullscreen; gamepad; xr-spatial-tracking">` in `apps/web/src/pages/TablePage.tsx` and Contract 43 `CS-11`.
   2. Provide an optional "Open in AR" top-level window/tab handoff if a mobile browser restricts `dom-overlay` inside cross-origin iframes.
@@ -102,8 +106,8 @@ The following items from the original `docs_pre/PLAN.md` (M3–M7.1 hardware ver
 - ✅ **M7/M7.1 thermal & stability gate (2026-12-29):** Passed — ~7-min continuous game with `hands=1` & `debug=1` on Galaxy A56 (Android 17, Chrome `159.0.8154.112`): battery `68% → 65%`, mild warmth, `heap` flat at `11MB`, anchor rock solid (`board world` steady within ~1 cm). Identified & fixed **shadow-map storm bug** (`shd 1716 → 3383` caused by ARCore anchor jitter on `matrixWorld`), top status-bar overlap, and `·` vs `۰` separator ambiguity.
 - ✅ **M8.1 phone gate (2026-12-29):** Passed — `camera-access` granted natively alongside `plane-detection`, `anchors`, `hit-test`, `dom-overlay`. All gestures (`fist`, `open palm`, `victory`, `pinch`, left/right hand) detected accurately with aligned skeleton. Key UX gap noted: real hand pixels sit behind the virtual board (no depth occlusion); addressed in M8.2/M8.3 with 3D foreground cursor + drop line + piece-grab indicator (and native 3D `XRHand` on Quest 3).
 
-### M8.2 / M8.3: Hand-Gesture Chess Selection, Quest 3 `XRHand` & Gaze Fallback 🧪
-*(Moved from `docs_pre/PLAN.md` M8; implemented on 2026-12-29, pending hardware verification)*
+### M8.2 / M8.3: Hand-Gesture Chess Selection, Quest 3 `XRHand`, Gaze & Stereo AR 🧪
+*(Updated 2026-12-31 from A56 Chrome 159 feedback: index-finger dwell ✅, gaze dwell ✅, `handgpu=1` slower than default CPU; Android pinch fix switched to 2D aspect-aware ratio + `hand.pinch` sync; non-WebXR Stereo AR VR Box mode implemented via `js/xr/stereo-ar.js` — pending re-test)*
 - **Pure pointer engine (`js/input/hand-pointer.js`):** Adaptive smoothing, square hysteresis, pinch grab-and-drop **and** pinch-tap selection, `800 ms` dwell activation (`point` gesture / gaze reticle), and `450 ms` post-activation cooldown.
 - **3D foreground cursor (`js/view/hand-cursor.js`):** Floating fingertip orb, vertical drop line to target square, circular dwell progress ring, and lifted-piece grab disc rendered above the board so hands clearly interact in front of the pieces.
 - **Android Chrome (`js/input/hand-mode.js`):** In-game **Hand toggle button** (`#btn-hand`, also in Settings sheet) with dynamic `camera-access` opt-in pre-AR and instant pause/resume mid-session; touch always remains active.
