@@ -226,6 +226,7 @@ function createStereoToolbar3D(scene, { onAction = () => {} } = {}) {
 
   let hoveredId = null;
   let hoverStart = 0;
+  let cooldownUntil = 0;
   let lastProgress = 0;
 
   function refresh(progress = 0) {
@@ -254,7 +255,12 @@ function createStereoToolbar3D(scene, { onAction = () => {} } = {}) {
         lastProgress = 0;
         refresh(0);
       }
+      cooldownUntil = 0;
       return false;
+    }
+
+    if (ts < cooldownUntil) {
+      return true;
     }
 
     if (hoveredId !== hit.buttonId) {
@@ -271,7 +277,8 @@ function createStereoToolbar3D(scene, { onAction = () => {} } = {}) {
     if (progress >= 1) {
       const id = hoveredId;
       hoveredId = null;
-      hoverStart = ts + 800;
+      hoverStart = 0;
+      cooldownUntil = ts + 1000;
       lastProgress = 0;
       refresh(0);
       onAction(id);
@@ -285,6 +292,7 @@ function createStereoToolbar3D(scene, { onAction = () => {} } = {}) {
     else {
       hoveredId = null;
       hoverStart = 0;
+      cooldownUntil = 0;
       lastProgress = 0;
     }
   }
@@ -402,21 +410,36 @@ export function createStereoAR({
   let lastHeight = 0;
 
   let stereoPhase = 'placing'; // 'placing' | 'playing'
+  let toolbarAnchorYaw = 0;
   let hasPlaceAnchor = false;
   let placeHoldStart = 0;
   let placeProgress = 0;
+
+  function angleDiff(a, b) {
+    return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  }
+
+  function headingFromQuat(quat) {
+    fwd.set(0, 0, -1).applyQuaternion(quat);
+    fwd.y = 0;
+    if (fwd.lengthSq() < 1e-4) return 0;
+    fwd.normalize();
+    return Math.atan2(-fwd.x, -fwd.z);
+  }
 
   function screenAngle() {
     return Number(globalThis.screen?.orientation?.angle ?? globalThis.window?.orientation ?? 0);
   }
 
-  function syncToolbarPose() {
+  function syncToolbarPose({ yawOverride = null } = {}) {
     if (stereoPhase === 'placing') {
-      // Anchored comfortably ahead just below eye-level so looking down places the board,
-      // and looking slightly up hits Re-place / Recenter / Exit.
-      toolbar.root.position.set(0, -0.06, -1.05);
-      toolbar.root.rotation.set(0, 0, 0);
-      toolbar.root.quaternion.identity();
+      // Anchored comfortably ahead just below eye-level along the viewer's heading so
+      // turning around to scan a real table never leaves the 3D toolbar behind you.
+      const yaw = Number.isFinite(yawOverride) ? yawOverride : headingFromQuat(camera.quaternion);
+      toolbarAnchorYaw = yaw;
+      const dist = 1.05;
+      toolbar.root.position.set(-Math.sin(yaw) * dist, -0.06, -Math.cos(yaw) * dist);
+      toolbar.root.rotation.set(0, yaw, 0);
       toolbar.root.updateMatrixWorld(true);
       return;
     }
@@ -544,17 +567,35 @@ export function createStereoAR({
 
   function recenter() {
     if (!active) return;
+    if (stereoPhase === 'playing') {
+      const boardPos = placement.group.position;
+      const hasOffset = Math.hypot(boardPos.x, boardPos.z) > 1e-4;
+      const targetYaw = hasOffset ? Math.atan2(-boardPos.x, -boardPos.z) : 0;
+      if (hasGyro) {
+        const rawYaw = headingFromQuat(worldQuat);
+        baseYawQuat.setFromAxisAngle(up, targetYaw - rawYaw);
+        calibrated = true;
+        camera.quaternion.copy(baseYawQuat).multiply(worldQuat);
+        camera.updateMatrixWorld(true);
+      } else {
+        dragYaw = targetYaw;
+        dragPitch = DEFAULT_DRAG_PITCH;
+        applyDragOrientation();
+      }
+      return;
+    }
     if (hasGyro) {
       calibrated = false;
+      calibrateFromCurrentQuat(worldQuat);
+      camera.quaternion.copy(baseYawQuat).multiply(worldQuat);
+      camera.updateMatrixWorld(true);
     } else {
       dragYaw = 0;
       dragPitch = DEFAULT_DRAG_PITCH;
       applyDragOrientation();
     }
-    if (stereoPhase === 'placing') {
-      resetPlaceHold();
-      syncToolbarPose();
-    }
+    resetPlaceHold();
+    syncToolbarPose({ yawOverride: headingFromQuat(camera.quaternion) });
   }
 
   async function requestMotionPermission() {
@@ -677,6 +718,7 @@ export function createStereoAR({
       placement.group.scale
     );
     placement.group.matrixWorldNeedsUpdate = true;
+    placement.group.updateMatrixWorld(true);
     placement.group.visible = prevGroupVisible;
     boardRoot.position.copy(prevBoardPos);
     boardRoot.rotation.copy(prevBoardRot);
@@ -734,6 +776,13 @@ export function createStereoAR({
     app.setCustomRenderer?.(renderStereo);
 
     await requestMotionPermission();
+    if (!active) return false;
+    if (!isLandscapeViewport()) {
+      pausedForPortrait = true;
+      waitingForLandscape = true;
+      pauseForPortrait();
+      return false;
+    }
     globalThis.addEventListener?.('deviceorientation', onDeviceOrientation, true);
     onEnter({ cameraRequested: useCamera });
     if (useCamera) await startCamera();
@@ -766,9 +815,12 @@ export function createStereoAR({
   function update(ts = 0) {
     if (!active) return false;
     raycaster.setFromCamera(CENTER_NDC, camera);
-    placeCaption.mesh.lookAt(camera.position);
+    const camYaw = headingFromQuat(camera.quaternion);
 
     const toolbarConsumed = toolbar.updateGaze(raycaster, ts);
+    if (stereoPhase === 'placing' && !toolbarConsumed && Math.abs(angleDiff(camYaw, toolbarAnchorYaw)) > 0.6) {
+      syncToolbarPose({ yawOverride: camYaw });
+    }
     if (toolbarConsumed) {
       if (stereoPhase === 'placing') {
         placeGhost.visible = false;
@@ -783,8 +835,9 @@ export function createStereoAR({
     if (!hit) {
       resetPlaceHold();
       placeGhost.visible = true;
-      placeGhost.position.set(0, VIRTUAL_PLANE_Y, -1.05);
-      placeGhost.rotation.set(0, 0, 0);
+      placeGhost.position.set(-Math.sin(camYaw) * 1.05, VIRTUAL_PLANE_Y, -Math.cos(camYaw) * 1.05);
+      placeGhost.rotation.set(0, camYaw, 0);
+      placeCaption.mesh.lookAt(camera.position);
       placeCaption.setText(L('به سمت میز یا زمین نگاه کنید', 'Look down at a flat surface'));
       return true;
     }
@@ -794,6 +847,7 @@ export function createStereoAR({
     camera.getWorldPosition(tmpCamPos);
     const yaw = Math.atan2(tmpCamPos.x - hit.x, tmpCamPos.z - hit.z);
     placeGhost.rotation.set(0, Number.isFinite(yaw) ? yaw : 0, 0);
+    placeCaption.mesh.lookAt(camera.position);
     placeCaption.setText(L('سر را ثابت نگه دارید تا صفحه قرار بگیرد', 'Hold steady to place board'));
 
     if (!hasPlaceAnchor || hit.distanceTo(anchorPos) > stabilityRadius) {

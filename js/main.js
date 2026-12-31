@@ -94,6 +94,7 @@ const app = createXRSession({
 let tabletop = null;
 let stereoAR = null;
 let arSupported = false;
+let arSupportResolved = false;
 let didAutoEnterTabletop = false;
 let showcaseActive = FLAGS.showcase;
 let wasQuestHandsConnected = false;
@@ -102,6 +103,7 @@ function syncExit3dButton() {
 }
 function refreshSupportBanner() {
   checkARSupport().then((support) => {
+    arSupportResolved = true;
     arSupported = support.supported;
     syncExit3dButton();
     if (!el.landing) return;
@@ -110,7 +112,8 @@ function refreshSupportBanner() {
     el.landingMessage.textContent = support.message;
     if (!support.supported) {
       hud.log(`ar fallback (${support.code})`);
-      if (!didAutoEnterTabletop && !showcaseActive && !app.session && !tabletop?.active) {
+      if (!didAutoEnterTabletop && !showcaseActive && !app.session && !tabletop?.active
+          && !stereoAR?.active && !stereoAR?.waitingForLandscape) {
         didAutoEnterTabletop = true;
         tabletop?.enter();
       }
@@ -315,7 +318,7 @@ stereoAR = createStereoAR({
   onExit({ pausedForPortrait = false } = {}) {
     document.body?.classList?.remove('stereo-active');
     gazeMode?.setEnabled(settings.get('gazeMode'));
-    if (!pausedForPortrait && (stereoReturnToTabletop || !arSupported) && !showcaseActive && !app.session) {
+    if (!pausedForPortrait && (stereoReturnToTabletop || (arSupportResolved && !arSupported)) && !showcaseActive && !app.session) {
       stereoReturnToTabletop = false;
       tabletop?.enter();
     }

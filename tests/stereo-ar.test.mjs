@@ -240,3 +240,106 @@ test('createStereoAR starts in placing phase, places on steady gaze, supports 3D
     else delete globalThis.navigator;
   }
 });
+
+test('Stereo AR toolbar cooldown prevents repeat-firing and placing mode follows camera heading', async () => {
+  const prevWinW = globalThis.innerWidth;
+  const prevWinH = globalThis.innerHeight;
+  globalThis.innerWidth = 800;
+  globalThis.innerHeight = 400;
+
+  try {
+    const h = makeStereoHarness();
+    await h.stereo.enter({ useCamera: false });
+
+    // Hold gaze straight on the 3D Recenter button -> triggers once, then stays in cooldown.
+    const rc = new THREE.Raycaster(
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, -0.06, -1.05).normalize()
+    );
+    let firstProgressSeen = false;
+    let secondCycleArmed = false;
+    assert.equal(h.stereo.toolbar.updateGaze(rc, 0), true);
+    assert.equal(h.stereo.toolbar.updateGaze(rc, 500), true);
+    if (h.stereo.toolbar.progress > 0.5) firstProgressSeen = true;
+    assert.equal(h.stereo.toolbar.updateGaze(rc, 950), true); // fires at 950ms
+    assert.equal(h.stereo.toolbar.hoveredId, null);
+    assert.equal(h.stereo.toolbar.updateGaze(rc, 1000), true); // inside cooldown
+    assert.equal(h.stereo.toolbar.hoveredId, null);
+    assert.equal(h.stereo.toolbar.updateGaze(rc, 1500), true); // still inside cooldown
+    assert.equal(h.stereo.toolbar.hoveredId, null);
+    // After cooldown expires (1950ms), looking at button can arm again cleanly.
+    assert.equal(h.stereo.toolbar.updateGaze(rc, 2000), true);
+    if (h.stereo.toolbar.hoveredId === 'recenter') secondCycleArmed = true;
+    assert.equal(firstProgressSeen, true);
+    assert.equal(secondCycleArmed, true);
+
+    // Turning camera 90 degrees right while placing repositions the 3D toolbar ahead of viewer.
+    h.camera.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
+    h.camera.updateMatrixWorld(true);
+    h.stereo.update(2100);
+    assert.ok(h.stereo.toolbar.root.position.x > 0.9);
+    assert.ok(Math.abs(h.stereo.toolbar.root.position.z) < 0.1);
+
+    // Place board while facing right (+X), then turn away and recenter -> looks back at board!
+    h.camera.quaternion.setFromEuler(new THREE.Euler(-0.5, -Math.PI / 2, 0, 'YXZ'));
+    h.camera.updateMatrixWorld(true);
+    h.stereo.update(2200);
+    h.stereo.update(3300);
+    assert.equal(h.stereo.phase, 'playing');
+    assert.ok(h.placement.group.position.x > 0.5);
+
+    h.stereo.beginLook(0, 0);
+    h.stereo.lookTo(300, 0);
+    h.stereo.endLook();
+    h.stereo.recenter();
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(h.camera.quaternion);
+    const toBoard = new THREE.Vector3(
+      h.placement.group.position.x,
+      0,
+      h.placement.group.position.z
+    ).normalize();
+    fwd.y = 0;
+    fwd.normalize();
+    assert.ok(fwd.dot(toBoard) > 0.99);
+
+    h.stereo.exit();
+  } finally {
+    globalThis.innerWidth = prevWinW;
+    globalThis.innerHeight = prevWinH;
+  }
+});
+
+test('Stereo AR exit during pending motion permission aborts cleanly without firing onEnter or leaking listener', async () => {
+  const prevWinW = globalThis.innerWidth;
+  const prevWinH = globalThis.innerHeight;
+  const prevDev = globalThis.DeviceOrientationEvent;
+  const prevAdd = globalThis.addEventListener;
+  globalThis.innerWidth = 800;
+  globalThis.innerHeight = 400;
+
+  let resolvePerm;
+  let orientationListeners = 0;
+  globalThis.DeviceOrientationEvent = {
+    requestPermission: () => new Promise((r) => { resolvePerm = r; })
+  };
+  globalThis.addEventListener = (type) => {
+    if (type === 'deviceorientation') orientationListeners++;
+  };
+
+  try {
+    const h = makeStereoHarness();
+    const enterPromise = h.stereo.enter({ useCamera: false });
+    assert.equal(h.stereo.active, true);
+    h.stereo.exit();
+    resolvePerm('granted');
+    const entered = await enterPromise;
+    assert.equal(entered, false);
+    assert.equal(h.events.entered, 0);
+    assert.equal(orientationListeners, 0);
+  } finally {
+    globalThis.innerWidth = prevWinW;
+    globalThis.innerHeight = prevWinH;
+    globalThis.DeviceOrientationEvent = prevDev;
+    globalThis.addEventListener = prevAdd;
+  }
+});
