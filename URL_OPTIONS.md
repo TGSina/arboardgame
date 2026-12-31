@@ -18,15 +18,14 @@ Query options are case-sensitive. Add them after the page name with `?`, and joi
 | `xrscale=<0.5..1>` | Sets the WebXR framebuffer scale factor (clamped to `0.5`–`1.0`) for performance tuning. Default is `1`. |
 | `outlines=0` | Hides the piece outline meshes to cut piece draw calls and triangles in half. Default is on. |
 | `quest=1\|0` | Forces Meta Quest controller + 3D helper workflow on (`1`) or off (`0`). Auto-detected by default on Quest Browser (`OculusBrowser` / `Quest` user agents); Android phones remain unchanged. |
-| `hands=1\|0` | Pre-enables (`1`) or disables (`0`) hand-gesture interaction on start. Also toggleable via the in-game **Hand** toolbar button or **Settings** sheet. On Android Chrome, requests optional `camera-access` for on-device MediaPipe tracking; on Meta Quest 3, enables native WebXR `hand-tracking` (`XRHand`). Camera frames stay on the device. |
+| `hands=1\|0` | Pre-enables (`1`) or disables (`0`) hand-gesture interaction on start. Also toggleable via the in-game **Hand** toolbar button or **Settings** sheet, where you choose the single activator (**Pinch** or **Index**) and can toggle the **Hand gesture status panel** (live skeleton + status chip). On Android Chrome, requests optional `camera-access` for on-device MediaPipe tracking; on Meta Quest 3, enables native WebXR `hand-tracking` (`XRHand`). Camera frames stay on the device. |
 | `handgpu=1` | Asks MediaPipe for its GPU delegate instead of the default CPU delegate. On Galaxy A56 (Android 17, Chrome 159), GPU proved **slower than default CPU**; keep CPU as the default. |
 | `gaze=1\|0` | Pre-enables (`1`) or disables (`0`) hands-free **Gaze selection** (screen-center reticle, 0.8 s hold). Also toggleable in the **Settings** sheet and enabled automatically inside Stereo AR mode. |
-| `stereo=1` | Launches non-WebXR **Camera + Side-by-Side Stereo AR (VR Box)** mode (`getUserMedia` + `StereoCamera` + `DeviceOrientation` + dual gaze reticles). Also available from the landing screen button on mobile devices. |
+| `stereo=1` | Requests non-WebXR **Camera + Side-by-Side Stereo AR** mode (landscape-only, `getUserMedia` + `StereoCamera` + `DeviceOrientation` + virtual tabletop gaze placement + 3D gaze toolbar). Also toggleable from the in-game **Settings** sheet and the landing screen button on mobile devices. |
 | `ipd=<0.04..0.08>` | Tunes eye separation (meters) for Stereo AR mode. Default is `0.064`. |
-| `host=<origin>` | Activates the dormant Contract 43 `{ m3: 1 }` `postMessage` bridge (`js/net/host-link.js`). Test locally in a browser via `tools/mock-3miz-host.html`. |
 | `mode=3d` | Launches the non-AR 3D tabletop view directly (also auto-enabled when WebXR `immersive-ar` is unsupported). Drag to orbit, pinch or scroll wheel to zoom, tap squares to play. |
 | `showcase=1` | Enables Contract 43 `CS-35` live-preview embed mode: hides all HUD/controls/dialogs, mutes audio, caps pixel ratio at `1×` and rendering at `≤ 30 fps`, and gently orbits the centered 3D board. |
-| `host=<origin>` | Dormant unless set. Enables the Contract 43 `postMessage` (`{ m3: 1 }`) bridge (`js/net/host-link.js`) strictly pinned to `<origin>`. Standalone play is unchanged when omitted. |
+| `host=<origin>` | Dormant unless set. Activates the Contract 43 `{ m3: 1 }` `postMessage` bridge (`js/net/host-link.js`) strictly pinned to `<origin>`. Test locally in a browser via `tools/mock-3miz-host.html`. Standalone play is unchanged when omitted. |
 
 Examples:
 
@@ -61,7 +60,7 @@ ar-test.html?overlay=1&aa=1
 
 Board mode is not a query option. Once the board is placed, use **Edit** to enable one-finger translation and two-finger translation, scale, and rotation; use **Play** to return to chess taps and pinch-to-scale. **Reset transform** restores the board's placement-relative position, facing, and scale without changing the AR anchor.
 
-## Hand control (`?hands=1`)
+## Hand control (`?hands=1` or in-game Settings)
 
-When hand control is enabled, a small chip shows detection status and a softened skeleton is drawn over the detected hand. On Android Chrome (`camera-access`) and Meta Quest 3 (native `XRHand`), pinching grabs/selects pieces and pointing dwells (~0.8 s) to select or move while touch/controllers stay active. If the browser does not grant `camera-access`, the chip says so and the normal game continues unchanged. The optional `handgpu=1` flag changes only the MediaPipe delegate.
+When hand control is enabled, choose either **Pinch** or **Index** in the in-game **Settings** sheet (they no longer compete simultaneously). **Pinch** uses a fist-safe aspect-aware 2D matcher, shows a lifted 3D piece preview while dragging, moves when released on a legal square, and cancels selection if released early or illegally. **Index** uses a 3D/aspect-aware straightness matcher and dwells (~0.8 s) only on legal own pieces and legal target squares. The live gesture status chip & skeleton panel can be toggled independently inside **Settings**. If the browser does not grant `camera-access`, the status chip reports it and the normal game continues unchanged. The optional `handgpu=1` flag changes only the MediaPipe delegate.
 

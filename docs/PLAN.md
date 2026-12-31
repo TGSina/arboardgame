@@ -9,7 +9,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 
 ## 0. Working Rules
 
-1. **Zero logic regression:** `npm test` (115 tests passing as of 2026-12-31) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
+1. **Zero logic regression:** `npm test` (123 tests passing as of 2026-12-31) must remain green after every milestone, with new tests added for theme tokens, i18n, settings, and host adapter behavior.
 2. **Pure rules stay pure:** `js/core/game.js` and `js/core/squares.js` remain free of DOM, Three.js, and WebXR imports.
 3. **No mandatory build step in standalone mode:** Continue supporting direct ES modules in `index.html` while keeping a clean entry/bundle structure compatible with `templates/game-bundle` (`game.json`, `manifest.json`, Vite/rollup packager if deployed to 3miz).
 4. **3miz Design Fidelity:**
@@ -51,7 +51,7 @@ Status legend: ⬜ not started · 🟦 in progress · 🧪 testing · ✅ stable
 **Goal:** Declutter the AR HUD to match 3miz's tool-bar + bottom-sheet UX while keeping Play/Edit/Re-place fast to reach.
 **Work:**
 - Replace generic text buttons with crisp Tabler-compatible inline SVG icons (respecting 3miz's one-icon-one-meaning rule) and a compact tool cluster: **Rules (book)**, **Settings (gear)**, **Sound toggle**, **Edit/Play board mode**, **Re-place**.
-- Move secondary/diagnostic controls (`Debug`, `Anchor`, `Reset transform`, `Zoom +/-`, `Theme selector`, `Language toggle`) into a **Settings sheet** (sticky footer, `beforexrselect` safe) while keeping `Debug` accessible via `?debug=1`.
+- Move diagnostic controls (`Debug`, `Anchor`, `Theme selector`, `Language toggle`, `Hand mode / activator / status panel`, `Gaze`, `Stereo AR`) into a **Settings sheet** (sticky footer, `beforexrselect` safe) while keeping `Debug` accessible via `?debug=1`. Board resize/reset stays in the in-game Edit mode controls (not duplicated inside Settings).
 - Add a **Rules sheet** (concise Persian/English Chess rules + AR placement/gesture guide).
 - Add persistent local `Settings` (`sound`, `reducedMotion`, `theme`, `locale`) and update `js/ui/sound-effects.js` to respect `muted` and `duck` (for 3miz voice calls).
 - Add an optional **First-Time Coach** (`Coach`) tip sequence for AR placement and move selection.
@@ -107,12 +107,12 @@ The following items from the original `docs_pre/PLAN.md` (M3–M7.1 hardware ver
 - ✅ **M8.1 phone gate (2026-12-29):** Passed — `camera-access` granted natively alongside `plane-detection`, `anchors`, `hit-test`, `dom-overlay`. All gestures (`fist`, `open palm`, `victory`, `pinch`, left/right hand) detected accurately with aligned skeleton. Key UX gap noted: real hand pixels sit behind the virtual board (no depth occlusion); addressed in M8.2/M8.3 with 3D foreground cursor + drop line + piece-grab indicator (and native 3D `XRHand` on Quest 3).
 
 ### M8.2 / M8.3: Hand-Gesture Chess Selection, Quest 3 `XRHand`, Gaze & Stereo AR 🧪
-*(Updated 2026-12-31 from A56 Chrome 159 feedback: index-finger dwell ✅, gaze dwell ✅, `handgpu=1` slower than default CPU; Android pinch fix switched to 2D aspect-aware ratio + `hand.pinch` sync; non-WebXR Stereo AR VR Box mode implemented via `js/xr/stereo-ar.js` — pending re-test)*
-- **Pure pointer engine (`js/input/hand-pointer.js`):** Adaptive smoothing, square hysteresis, pinch grab-and-drop **and** pinch-tap selection, `800 ms` dwell activation (`point` gesture / gaze reticle), and `450 ms` post-activation cooldown.
-- **3D foreground cursor (`js/view/hand-cursor.js`):** Floating fingertip orb, vertical drop line to target square, circular dwell progress ring, and lifted-piece grab disc rendered above the board so hands clearly interact in front of the pieces.
-- **Android Chrome (`js/input/hand-mode.js`):** In-game **Hand toggle button** (`#btn-hand`, also in Settings sheet) with dynamic `camera-access` opt-in pre-AR and instant pause/resume mid-session; touch always remains active.
-- **Meta Quest 3 (`js/xr/quest-hands.js`):** Optional WebXR `hand-tracking` (`XRHand`, 25 batched 3D joint spheres/hand) with pinch/point raycasting onto both the chess board and 3D `quest-panel` buttons.
-- **Gaze-reticle dwell fallback (`js/input/gaze-mode.js`):** Screen-center crosshair ray + `800 ms` dwell (`?gaze=1` or Settings toggle) — works hands-free on Android AR, Quest 3, and lays the input foundation for Stereo AR / VR Box mode.
+*(Updated 2026-12-31 after A56 Chrome 159 feedback: separated `pinch` vs `index` activators in Settings with dedicated CV matchers (`matchPinch` / `matchIndexPoint`), toggleable hand status panel in Settings, mandatory 3D selected-piece highlight + lifted pinch piece preview + audio cues, strict pinch cancel-on-early-release, legal-only index dwell, and overhauled Stereo AR to landscape-only with virtual-surface gaze placement + clickable touch/3D gaze controls — pending device re-test)*
+- **Pure pointer engine (`js/input/hand-pointer.js`) & gesture matchers (`js/input/hand-gesture.js`):** Adaptive smoothing, square hysteresis, separate `matchPinch` (aspect-aware 2D, fist-safe) and `matchIndexPoint` (3D straightness + thumb-independent) matchers, `800 ms` dwell activation, and `450 ms` post-activation cooldown.
+- **3D selection & cursor visuals (`js/view/board-view.js`, `js/view/hand-cursor.js`):** Always-on glowing 3D selected-piece overlay + slight lift, translucent dragged piece preview following pinch (green on legal targets, coral on illegal squares), fingertip orb, vertical drop line, and dwell progress ring.
+- **Android Chrome (`js/input/hand-mode.js`):** In-game **Hand toggle button** (`#btn-hand`) + **Settings** controls for `handMode`, `handActivator` (`pinch` or `index`), and `handDebugChip` (live skeleton + chip). Pinch requires holding closed to a legal target (early/illegal/off-board release cancels selection); index dwells only on legal own pieces and legal targets.
+- **Meta Quest 3 (`js/xr/quest-hands.js`):** Optional WebXR `hand-tracking` (`XRHand`, 25 batched 3D joint spheres/hand) following the same `pinch` vs `index` activator setting, drag preview, and cancel-on-early-release semantics.
+- **Gaze-reticle dwell & Stereo AR (`js/input/gaze-mode.js`, `js/xr/stereo-ar.js`):** Gaze & Stereo AR toggles live inside **Settings**. Stereo AR is **landscape-only** (rotate prompt in portrait), starts in gaze **placing** phase on a virtual tabletop plane (`1.8 s` steady hold to place), exposes both fixed top-center touch controls (`z-index: 20` outside `#stereo-bg`) and a 3D gaze-dwell toolbar (**Re-place / Recenter / Exit**).
 
 ### M9: Online Multiplayer & 3miz Backend Finalization ⬜
 *(Moved from `docs_pre/PLAN.md` M9 — now unified with P4/P5 above)*
