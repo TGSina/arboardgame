@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mock 3miz Host — Contract 43 Test Harness</title>
+  <style>
+    :root { --bg: #120d1a; --card: #1a1523; --plate: #2a2140; --cream: #f6ecdc; --mute: #b9aecb; --gold: #ffc23d; --accent: #6c3df0; --good: #22c472; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--cream); display: grid; grid-template-columns: 360px 1fr; min-height: 100vh; }
+    @media (max-width: 820px) { body { grid-template-columns: 1fr; } }
+    aside { padding: 14px; background: var(--card); border-right: 2px solid var(--plate); display: flex; flex-direction: column; gap: 10px; }
+    h1 { margin: 0; font-size: 16px; color: var(--gold); }
+    p { margin: 0; font-size: 12.5px; color: var(--mute); line-height: 1.5; }
+    .group { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px solid var(--plate); }
+    .group strong { width: 100%; font-size: 12px; color: var(--cream); }
+    button { padding: 6px 10px; border-radius: 8px; border: 1.5px solid #120c1a; background: var(--plate); color: var(--cream); font-size: 12px; font-weight: 600; cursor: pointer; }
+    button:hover { background: var(--accent); }
+    button.primary { background: var(--gold); color: #1b1229; }
+    #log { flex: 1; min-height: 160px; max-height: 360px; overflow: auto; margin: 0; padding: 8px; border-radius: 8px; background: #0d0914; color: #a6f0c6; font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; }
+    main { display: grid; place-items: center; padding: 16px; background: radial-gradient(circle at 50% 35%, #231a34, #120d1a); }
+    iframe { width: 347px; height: 553px; border: 3px solid var(--plate); border-radius: 14px; background: #120d1a; box-shadow: 0 18px 48px rgba(0, 0, 0, .55); }
+    iframe.landscape { width: 640px; height: 280px; }
+    iframe.wide { width: min(100%, 900px); height: min(86vh, 720px); }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>Mock 3miz Host (Contract 43)</h1>
+    <p>Loads <code>../index.html?host=&lt;origin&gt;</code> inside an iframe so you can test the <code>{ m3: 1 }</code> postMessage handshake, ephemeral host overrides, audio ducking, and end-of-game slots without the real 3miz backend.</p>
+    <div class="group">
+      <strong>1. Reload iframe with flags</strong>
+      <button type="button" class="primary" id="btn-load-normal">Load 3D + Host</button>
+      <button type="button" id="btn-load-showcase">Load Showcase</button>
+      <button type="button" id="btn-load-mate">Load Checkmate FEN</button>
+    </div>
+    <div class="group">
+      <strong>2. Send Host → Game messages</strong>
+      <button type="button" id="btn-init-fa">init (FA, muted)</button>
+      <button type="button" id="btn-init-en">init (EN, reduced)</button>
+      <button type="button" id="btn-duck">audio duck: OFF</button>
+      <button type="button" id="btn-end-normal">end_actions (Back)</button>
+      <button type="button" id="btn-end-short">end_actions (Short/Exit)</button>
+    </div>
+    <div class="group">
+      <strong>3. Viewport presets (3miz iframe sizes)</strong>
+      <button type="button" id="btn-size-port">347×553</button>
+      <button type="button" id="btn-size-land">640×280</button>
+      <button type="button" id="btn-size-wide">Wide</button>
+    </div>
+    <div class="group">
+      <strong>Live postMessage log</strong>
+      <button type="button" id="btn-clear">Clear</button>
+    </div>
+    <pre id="log"></pre>
+  </aside>
+  <main>
+    <iframe id="frame" title="AR Chess Embedded" sandbox="allow-scripts allow-same-origin" allow="autoplay; fullscreen; xr-spatial-tracking; camera"></iframe>
+  </main>
+  <script type="module">
+    const frame = document.getElementById('frame');
+    const logEl = document.getElementById('log');
+    const duckBtn = document.getElementById('btn-duck');
+    const origin = location.origin;
+    let duck = false;
+
+    const log = (dir, payload) => {
+      const line = `${new Date().toLocaleTimeString()} ${dir} ${JSON.stringify(payload)}\n`;
+      logEl.textContent = line + logEl.textContent;
+    };
+
+    const send = (msg) => {
+      const payload = { m3: 1, ...msg };
+      frame.contentWindow?.postMessage(payload, origin);
+      log('HOST→GAME', payload);
+    };
+
+    const loadGame = (extra = '') => {
+      const base = new URL('../index.html', location.href);
+      base.search = `?host=${encodeURIComponent(origin)}&mode=3d${extra}`;
+      frame.src = base.href;
+      log('IFRAME', { src: base.search });
+    };
+
+    window.addEventListener('message', (event) => {
+      if (event.source !== frame.contentWindow || event.origin !== origin) return;
+      if (event.data?.m3 !== 1) return;
+      log('GAME→HOST', event.data);
+      if (event.data.type === 'loaded') {
+        send({
+          type: 'init',
+          table_id: 'mock-table-1',
+          locale: 'en',
+          dir: 'ltr',
+          theme: { accent: '#6c3df0' },
+          sound: true,
+          reduced_motion: false,
+          server_offset_ms: 0
+        });
+      }
+    });
+
+    document.getElementById('btn-load-normal').onclick = () => loadGame('');
+    document.getElementById('btn-load-showcase').onclick = () => loadGame('&showcase=1');
+    document.getElementById('btn-load-mate').onclick = () => loadGame('&debug=1&fen=rnb1kbnr%2Fpppp1ppp%2F8%2F4p3%2F6Pq%2F5P2%2FPPPPP2P%2FRNBQKBNR%20w%20KQkq%20-%201%203');
+    document.getElementById('btn-init-fa').onclick = () => send({ type: 'init', table_id: 'mock-fa', locale: 'fa', dir: 'rtl', sound: false, theme: { accent: '#6c3df0' } });
+    document.getElementById('btn-init-en').onclick = () => send({ type: 'init', table_id: 'mock-en', locale: 'en', dir: 'ltr', reduced_motion: true, sound: true });
+    document.getElementById('btn-end-normal').onclick = () => send({ type: 'end_actions', rematch: 'start', replay: true, new_game: false, back: true });
+    document.getElementById('btn-end-short').onclick = () => send({ type: 'end_actions', rematch: 'start', replay: false, new_game: true, back: true });
+    duckBtn.onclick = () => {
+      duck = !duck;
+      duckBtn.textContent = `audio duck: ${duck ? 'ON' : 'OFF'}`;
+      send({ type: 'audio', duck });
+    };
+    document.getElementById('btn-size-port').onclick = () => { frame.className = ''; };
+    document.getElementById('btn-size-land').onclick = () => { frame.className = 'landscape'; };
+    document.getElementById('btn-size-wide').onclick = () => { frame.className = 'wide'; };
+    document.getElementById('btn-clear').onclick = () => { logEl.textContent = ''; };
+
+    loadGame('');
+  </script>
+</body>
+</html>
