@@ -194,7 +194,7 @@ export function createHandIndicator({
       clearCanvas();
       if (!lostReported) {
         lostReported = true;
-        setStatus('ready', L('تشخیص دست', 'Hand test'), L('دست گم شد — دوباره نشان دهید', 'Hand lost - show it again'));
+        setStatus('ready', L('کنترل دست', 'Hand control'), L('دست گم شد — دوباره نشان دهید', 'Hand lost - show it again'));
       }
     }
 
@@ -217,7 +217,7 @@ export function createHandIndicator({
     lostReported = false;
     clearCanvas();
     if (lastStatus === 'detected') {
-      setStatus('ready', L('تشخیص دست', 'Hand test'), L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera'));
+      setStatus('ready', L('کنترل دست', 'Hand control'), L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera'));
     }
   }
 
@@ -243,9 +243,9 @@ export function createHandIndicator({
     setHand,
     clearHand,
     setStatus,
-    setReady: () => setStatus('ready', L('تشخیص دست', 'Hand test'), L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera')),
-    setUnavailable: (message) => setStatus('unavailable', L('تشخیص دست در دسترس نیست', 'Hand test unavailable'), message),
-    setError: (message) => setStatus('error', L('خطا در تشخیص دست', 'Hand test failed'), message),
+    setReady: () => setStatus('ready', L('کنترل دست', 'Hand control'), L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera')),
+    setUnavailable: (message) => setStatus('unavailable', L('کنترل دست در دسترس نیست', 'Hand control unavailable'), message),
+    setError: (message) => setStatus('error', L('خطا در کنترل دست', 'Hand control failed'), message),
     setPlaying: (on) => {
       playing = Boolean(on);
       canvas.classList?.toggle?.('is-playing', playing);

@@ -53,10 +53,10 @@ export function createSheetController({
         </ul>
       </div>
       <div class="sheet-section">
-        <h3>${L('کنترل با دست و نگاه (M8)', 'Hand & Gaze Control (M8)')}</h3>
+        <h3>${L('کنترل با دست و نگاه', 'Hand & Gaze Control')}</h3>
         <ul>
           <li>${L('نیشگون (شست و اشاره): برداشتن مهره خودی و رها کردن در خانه مقصد، یا دو بار نیشگون.', 'Pinch (thumb & index): grab your piece and release on the target square, or pinch-tap both squares.')}</li>
-          <li>${L('اشاره یا نگاه ثابت: حدود ۰.۸ ثانیه روی یک خانه بمانید تا انتخاب شود.', 'Point or Gaze dwell: hold steady on a square for 0.8 s to select or move.')}</li>
+          <li>${L('اشاره یا نگاه ثابت: حدود ۰.۸ ثانیه روی یک خانه بمانید تا انتخاب شود.', 'Point or gaze: hold steady on a square for 0.8 s to select or move.')}</li>
         </ul>
       </div>
     `;
@@ -128,19 +128,19 @@ export function createSheetController({
         <label class="opt-row">
           <input type="checkbox" data-setting="handMode" ${snap.handMode ? 'checked' : ''} ${platform && !platform.capabilities.webxrAR ? 'disabled' : ''}>
           <span>
-            <strong>${L('کنترل با حرکت دست (M8)', 'Hand-gesture control (M8)')}</strong>
+            <strong>${L('کنترل با حرکت دست', 'Hand-gesture control')}</strong>
             <small>${platform?.isQuest
               ? L('ردیابی سه‌بعدی دست متا کوئست ۳ (XRHand)', 'Native Meta Quest 3 3D hand tracking (XRHand)')
               : platform?.capabilities?.cameraHandTracking
                 ? L('تشخیص دست روی دستگاه با دوربین واقعیت افزوده', 'On-device AR camera hand tracking (restart AR if toggled mid-session)')
-                : L('روی این مرورگر هنوز در دسترس نیست (نیازمند P3)', 'Not available in this browser yet (queued with P3 fallback)')}</small>
+                : L('روی این مرورگر هنوز در دسترس نیست', 'Not available in this browser yet')}</small>
           </span>
         </label>
         <label class="opt-row">
           <input type="checkbox" data-setting="gazeMode" ${snap.gazeMode ? 'checked' : ''}>
           <span>
-            <strong>${L('انتخاب با نگاه (Gaze dwell)', 'Gaze dwell selection')}</strong>
-            <small>${L('نشانه‌گر وسط صفحه با مکث ۰.۸ ثانیه‌ای — مناسب حالت بدون لمس و هدست VR Box', 'Center reticle with 0.8 s dwell — hands-free & VR Box foundation')}</small>
+            <strong>${L('انتخاب با نگاه', 'Gaze selection')}</strong>
+            <small>${L('نشانه‌گر وسط صفحه با مکث ۰.۸ ثانیه‌ای — مناسب حالت بدون لمس و هدست VR Box', 'Center reticle with 0.8 s hold — hands-free & VR Box')}</small>
           </span>
         </label>
       </div>

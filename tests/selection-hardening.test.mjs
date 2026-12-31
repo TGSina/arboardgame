@@ -69,9 +69,10 @@ test('pinchRatio uses 3D distance when z coordinates exist and supports aspect c
   // On a 1:2 portrait frame (aspect = 0.5), width-normalized z scales down by 0.5 relative to y
   assert.ok(Math.abs(pinchRatio(lm, { aspect: 0.5 }) - 0.375) < 1e-6);
 
-  // Without z, falls back to 2D distance (0)
+  // Without z (or useZ: false for noisy monocular phone cameras), falls back to 2D distance (0)
   const lm2D = lm.map(({ x, y }) => ({ x, y }));
   assert.equal(pinchRatio(lm2D), 0);
+  assert.equal(pinchRatio(lm, { aspect: 0.5, useZ: false }), 0);
 });
 
 test('hand pointer fixes pinch-before-hover deadlock, dwell grace, release-same cooldown, and drift drop', () => {

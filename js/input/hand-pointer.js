@@ -14,7 +14,7 @@ export const DROPOUT_HOLD_MS = 450;
  * Uses 3D distance when all reference landmarks supply finite z coordinates
  * to reduce 2D foreshortening bias, falling back cleanly to 2D otherwise.
  */
-export function pinchRatio(landmarks, { aspect = 1 } = {}) {
+export function pinchRatio(landmarks, { aspect = 1, useZ = true } = {}) {
   if (!Array.isArray(landmarks) || landmarks.length < 21) return Infinity;
   const wrist = landmarks[0];
   const middleMcp = landmarks[9];
@@ -27,7 +27,7 @@ export function pinchRatio(landmarks, { aspect = 1 } = {}) {
   const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
   const hasRef = wrist && middleMcp && Number.isFinite(wrist.x) && Number.isFinite(wrist.y)
     && Number.isFinite(middleMcp.x) && Number.isFinite(middleMcp.y);
-  if (hasRef && hasZ(wrist) && hasZ(middleMcp) && hasZ(thumb) && hasZ(index)) {
+  if (useZ && hasRef && hasZ(wrist) && hasZ(middleMcp) && hasZ(thumb) && hasZ(index)) {
     // MediaPipe normalizes x/z by image width and y by image height; multiply x/z by aspect
     // so portrait camera frames do not skew 3D pinch ratios.
     const scale3D = Math.max(1e-6, Math.hypot(
@@ -264,8 +264,9 @@ export function createHandPointer({
       }
       clearDwell();
     } else if (pinching && grabbing && nextSquare) {
-      // Only update stable grab target when not already opening past pinchEnter (analog ratio).
-      const opening = pinchActive === null && Number.isFinite(pinchValue) && pinchValue > pinchEnter;
+      // Only update stable grab target when not already opening past pinchEnter so drift
+      // during finger release does not trigger accidental drops.
+      const opening = Number.isFinite(pinchValue) && pinchValue > pinchEnter;
       if (!opening) lastStableGrabSquare = nextSquare;
     }
 

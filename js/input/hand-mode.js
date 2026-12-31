@@ -159,9 +159,15 @@ export function createHandMode({
     holdingDropout = false;
     lastGesture = hand.gesture ?? '';
 
-    const ratio = pinchRatio(hand.landmarks, { aspect: lastFrameAspect });
+    // Use pure 2D aspect-corrected ratio on 256px monocular phone frames: noisy MediaPipe z
+    // depth spikes when thumb and index occlude each other during a real pinch. Also accept
+    // classifyHand().pinch (already fist-safe) so chip label and pointer always agree.
+    const ratio = pinchRatio(hand.landmarks, { aspect: lastFrameAspect, useZ: false });
     lastRatio = ratio;
     const pinchingNow = pointer.pinching;
+    const pinchActive = pinchingNow
+      ? (Boolean(hand.pinch) || ratio < pointer.pinchExit)
+      : (Boolean(hand.pinch) || ratio < pointer.pinchEnter);
     const point = pointerPoint(hand.landmarks, { pinching: pinchingNow });
     if (!point) return;
 
@@ -201,6 +207,7 @@ export function createHandMode({
         colFloat,
         rowFloat,
         pinchValue: ratio,
+        pinchActive,
         allowDwell,
         timestamp
       });
@@ -219,6 +226,7 @@ export function createHandMode({
       result = pointer.update({
         square: effectiveSquare,
         pinchValue: ratio,
+        pinchActive,
         allowDwell: inSurfaceGrace ? allowDwell : false,
         timestamp
       });
