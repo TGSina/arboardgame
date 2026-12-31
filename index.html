@@ -21,9 +21,25 @@
       <p id="landing-message">Preparing camera and surface-tracking availability check.</p>
       <div id="landing-themes" class="landing-themes" role="group" aria-label="Theme"></div>
       <button id="btn-play-3d" class="landing-3d-btn" type="button">Play in 3D</button>
+      <button id="btn-play-stereo" class="landing-3d-btn" type="button" hidden>Stereo AR (VR Box)</button>
       <p id="landing-hint" class="landing-hint">Play two-player local chess on any flat surface. After placement, use Edit mode to drag with one finger or use two fingers to move, twist, and resize.</p>
     </div>
   </main>
+  <div id="stereo-bg" hidden aria-hidden="true">
+    <div class="stereo-eye stereo-eye-left">
+      <video id="stereo-video-left" autoplay playsinline muted></video>
+      <span class="stereo-reticle"></span>
+    </div>
+    <div class="stereo-divider"></div>
+    <div class="stereo-eye stereo-eye-right">
+      <video id="stereo-video-right" autoplay playsinline muted></video>
+      <span class="stereo-reticle"></span>
+    </div>
+    <div id="stereo-controls">
+      <button id="btn-stereo-recenter" type="button" aria-label="Recenter view">↻</button>
+      <button id="btn-stereo-exit" type="button" aria-label="Exit Stereo AR">✕</button>
+    </div>
+  </div>
   <div id="overlay">
     <div id="touchpad"></div>
     <canvas id="hand-layer" hidden aria-hidden="true"></canvas>
@@ -31,7 +47,7 @@
     <div id="hand-chip" hidden role="status" aria-live="polite">
       <span id="hand-icon" class="hand-chip-icon" aria-hidden="true">✋</span>
       <span class="hand-chip-copy">
-        <span id="hand-title" class="hand-chip-title">Hand test</span>
+        <span id="hand-title" class="hand-chip-title">Hand control</span>
         <span id="hand-detail" class="hand-chip-detail">Show your hand to the camera</span>
       </span>
     </div>

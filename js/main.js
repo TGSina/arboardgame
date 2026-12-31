@@ -5,6 +5,7 @@ import { createXRSession } from './xr/session.js';
 import { checkARSupport } from './xr/support.js';
 import { createPlacement } from './xr/placement.js';
 import { createTabletopFallback } from './xr/tabletop-fallback.js';
+import { createStereoAR } from './xr/stereo-ar.js';
 import { createQuestPanel } from './xr/quest-panel.js';
 import { createQuestControllers } from './xr/quest-controllers.js';
 import { createQuestHands } from './xr/quest-hands.js';
@@ -48,7 +49,9 @@ document.body?.classList?.toggle('reduced', settings.get('reducedMotion'));
 const el = {
   landing: $('landing'), landingHeading: $('landing-heading'), landingLang: $('btn-landing-lang'),
   landingTitle: $('landing-title'), landingMessage: $('landing-message'), landingThemes: $('landing-themes'),
-  btnPlay3d: $('btn-play-3d'), landingHint: $('landing-hint'),
+  btnPlay3d: $('btn-play-3d'), btnPlayStereo: $('btn-play-stereo'), landingHint: $('landing-hint'),
+  stereoBg: $('stereo-bg'), stereoVideoLeft: $('stereo-video-left'), stereoVideoRight: $('stereo-video-right'),
+  btnStereoRecenter: $('btn-stereo-recenter'), btnStereoExit: $('btn-stereo-exit'),
   overlay: $('overlay'), touchpad: $('touchpad'), status: $('status'),
   turn: $('turn-indicator'), turnLabel: $('turn-label'), selectedPiece: $('selected-piece'), hud: $('hud'),
   reset: $('reset'), resetTransform: $('btn-reset-transform'), mode: $('btn-mode'), resign: $('btn-resign'),
@@ -86,6 +89,7 @@ const app = createXRSession({
   showcase: FLAGS.showcase
 });
 let tabletop = null;
+let stereoAR = null;
 let arSupported = false;
 let didAutoEnterTabletop = false;
 let showcaseActive = FLAGS.showcase;
@@ -269,6 +273,38 @@ tabletop = createTabletopFallback({
   }
 });
 tabletop.attachWheel(el.touchpad);
+stereoAR = createStereoAR({
+  app,
+  placement,
+  content,
+  bgEl: el.stereoBg,
+  videoLeft: el.stereoVideoLeft,
+  videoRight: el.stereoVideoRight,
+  ipd: FLAGS.ipd,
+  onEnter({ cameraRequested }) {
+    document.body?.classList?.add('stereo-active');
+    gazeMode?.setEnabled(true);
+    hud.log(`stereo AR active (camera=${cameraRequested}, ipd=${FLAGS.ipd.toFixed(3)}m)`);
+  },
+  onExit() {
+    document.body?.classList?.remove('stereo-active');
+    gazeMode?.setEnabled(settings.get('gazeMode'));
+    hud.log('stereo AR exited');
+  },
+  onError(message) {
+    hud.log(`stereo AR: ${message}`);
+    hud.flashStatus(message);
+  }
+});
+if (el.btnPlayStereo) {
+  el.btnPlayStereo.hidden = !FLAGS.platform.isMobile && !FLAGS.stereo;
+  el.btnPlayStereo.addEventListener('click', () => {
+    tabletop.exit();
+    stereoAR.enter({ useCamera: true });
+  });
+}
+el.btnStereoRecenter?.addEventListener('click', () => stereoAR.recenter());
+el.btnStereoExit?.addEventListener('click', () => stereoAR.exit());
 placement.setTheme(content.theme.scene);
 const debugHud = createDebugHud({
   app,
@@ -484,14 +520,17 @@ function handleInput(kind, x, y) {
 gestures = setupGestures(el.touchpad, {
   onTap: (x, y) => handleInput('dom', x, y),
   onDragStart: (x, y) => {
-    if (tabletop.active && !showcaseActive && !animator.busy && !modalBlocked()) tabletop.beginOrbit(x, y);
+    if (stereoAR.active && !animator.busy && !modalBlocked()) stereoAR.beginLook(x, y);
+    else if (tabletop.active && !showcaseActive && !animator.busy && !modalBlocked()) tabletop.beginOrbit(x, y);
     else if (editMode && !animator.busy && !modalBlocked()) manipulation.beginDrag(x, y);
   },
   onDrag: (x, y) => {
-    if (tabletop.active && !showcaseActive && !animator.busy && !modalBlocked()) tabletop.orbitTo(x, y);
+    if (stereoAR.active && !animator.busy && !modalBlocked()) stereoAR.lookTo(x, y);
+    else if (tabletop.active && !showcaseActive && !animator.busy && !modalBlocked()) tabletop.orbitTo(x, y);
     else if (editMode && !animator.busy && !modalBlocked()) manipulation.dragTo(x, y);
   },
   onDragEnd: () => {
+    stereoAR.endLook();
     tabletop.endOrbit();
     manipulation.endDrag();
   },
@@ -725,6 +764,7 @@ function syncStaticLocale() {
   if (el.landingHeading) el.landingHeading.textContent = L('شطرنج واقعیت افزوده', 'AR Chess');
   if (el.landingLang) el.landingLang.textContent = L('EN', 'فارسی');
   if (el.btnPlay3d) el.btnPlay3d.textContent = L('بازی سه‌بعدی (بدون دوربین)', 'Play in 3D');
+  if (el.btnPlayStereo) el.btnPlayStereo.textContent = L('واقعیت افزوده دوچشمی (VR Box)', 'Stereo AR (VR Box)');
   if (el.landingHint) {
     el.landingHint.textContent = L(
       'شطرنج دونفره روی هر میز یا سطح صاف. پس از گذاشتن صفحه، با دکمه ویرایش می‌توانید صفحه را بکشید، بچرخانید و اندازه آن را تغییر دهید.',
@@ -740,7 +780,7 @@ function syncStaticLocale() {
   el.zoomIn.setAttribute('aria-label', L('بزرگ کردن صفحه', 'Increase board size'));
   el.mode.textContent = editMode ? L('بازی', 'Play') : L('ویرایش', 'Edit');
   if (el.handTitle && el.handChip?.dataset.state !== 'detected') {
-    el.handTitle.textContent = L('تشخیص دست', 'Hand test');
+    el.handTitle.textContent = L('کنترل دست', 'Hand control');
     el.handDetail.textContent = L('دستتان را به دوربین نشان دهید', 'Show your hand to the camera');
   }
   renderLandingThemes();
@@ -819,6 +859,7 @@ app.onXRFrame((ts, frame, refSpace) => {
 });
 app.onTick((ts) => {
   tabletop.update(ts);
+  if (stereoAR.active) gazeMode?.update(ts);
   const animating = animator.update(ts);
   hints.update(ts);
   if (placement.group.visible && content.consumeShadowDirty(animating)) {
@@ -838,6 +879,7 @@ app.onVisibilityChange((hidden) => {
 
 // ---- session lifecycle
 app.onSessionStart(() => {
+  stereoAR.exit();
   tabletop.exit();
   document.body.classList.add('ar-active');
   placement.reset();
@@ -863,4 +905,6 @@ addEventListener('unhandledrejection', (e) => hud.log('PROMISE ' + (e.reason?.me
 setDebug(FLAGS.debug || FLAGS.selectionDebug);
 if (FLAGS.showcase || FLAGS.mode3d) {
   tabletop.enter();
+} else if (FLAGS.stereo) {
+  stereoAR.enter({ useCamera: true });
 }

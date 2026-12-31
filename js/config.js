@@ -50,8 +50,10 @@ export const FLAGS = Object.freeze({
   // ?gaze=1|0 overrides saved gaze-dwell fallback preference
   gaze: query.get('gaze') === '1',
   hasGazeFlag: query.has('gaze'),
-  // ?stereo=1 reserved for passive VR Box stereo AR mode
+  // ?stereo=1 launches side-by-side Stereo AR mode for passive VR Box headsets
   stereo: query.get('stereo') === '1',
+  // ?ipd=<0.04..0.08> tunes eye separation (meters) for Stereo AR
+  ipd: parseNumber('ipd', 0.064, 0.04, 0.08),
   // ?mode=3d launches the non-AR 3D tabletop view directly
   mode3d: query.get('mode') === '3d',
   // ?showcase=1 enables 3miz Contract 43 CS-35 embed mode (no HUD, muted, 1x DPR, <=30 fps)

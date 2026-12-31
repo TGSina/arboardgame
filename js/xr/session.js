@@ -99,6 +99,7 @@ export function createXRSession({
     shadowUpdates: 0
   };
   let lastTs = 0, windowStart = 0, windowMax = 0, lastShowcaseRender = -Infinity;
+  let customRender = null;
 
   const frameCbs = [], tickCbs = [], afterCbs = [], startCbs = [], endCbs = [], hitReadyCbs = [], visCbs = [];
   let hitRequested = false;
@@ -207,7 +208,11 @@ export function createXRSession({
     if (renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate) {
       perf.shadowUpdates++;
     }
-    renderer.render(scene, camera);
+    if (customRender && !renderer.xr.isPresenting) {
+      customRender(renderer, scene, camera);
+    } else {
+      renderer.render(scene, camera);
+    }
 
     updatePerfCost(cpuStart);
     for (const cb of afterCbs) cb(ts, frame);
@@ -215,6 +220,7 @@ export function createXRSession({
 
   return {
     scene, camera, renderer, hit, perf, arButton, syncARButtonLabel, setCameraAccessRequested,
+    setCustomRenderer(fn) { customRender = typeof fn === 'function' ? fn : null; },
     get session() { return renderer.xr.getSession(); },
     requestShadowUpdate() {
       if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;

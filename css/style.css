@@ -103,6 +103,9 @@ body.ar-active #landing { display: none; }
 body.tabletop-active #overlay { visibility: visible; }
 body.tabletop-active #landing,
 body.tabletop-active #ARButton { display: none !important; }
+body.showcase-mode {
+  background: radial-gradient(circle at 50% 42%, #2c2244 0%, #171124 58%, #120d1a 100%);
+}
 body.showcase-mode #landing,
 body.showcase-mode #ARButton,
 body.showcase-mode #overlay,
@@ -110,9 +113,81 @@ body.showcase-mode #top,
 body.showcase-mode #controls,
 body.showcase-mode #hand-chip,
 body.showcase-mode #gaze-reticle,
+body.showcase-mode #stereo-bg,
 body.showcase-mode #promotion-dialog,
 body.showcase-mode #game-dialog,
 body.showcase-mode #info-sheet { display: none !important; }
+
+/* Non-WebXR Camera + Side-by-Side Stereo AR (VR Box) */
+#stereo-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  display: grid;
+  grid-template-columns: 1fr 2px 1fr;
+  background: #120d1a;
+  pointer-events: none;
+}
+.stereo-eye {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.stereo-eye video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.92;
+}
+.stereo-divider {
+  background: rgba(18, 12, 26, .95);
+  z-index: 2;
+}
+.stereo-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 0 1.5px var(--ink);
+  z-index: 3;
+}
+#stereo-controls {
+  position: fixed;
+  top: max(10px, var(--sat));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+#stereo-controls button {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: rgba(255, 246, 228, .88);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: 0 2px 0 var(--ink);
+}
+body.stereo-active #landing,
+body.stereo-active #ARButton,
+body.stereo-active #top,
+body.stereo-active #controls,
+body.stereo-active #gaze-reticle,
+body.stereo-active #hand-chip { display: none !important; }
+body.stereo-active #overlay { visibility: visible; pointer-events: none; }
+body.stereo-active #touchpad { pointer-events: auto; }
+body.stereo-active #stereo-bg { z-index: 0; }
+body.stereo-active > canvas { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+body.stereo-active #stereo-controls { z-index: 8; }
 
 /* Pre-AR landing card (deep aubergine + warm cream typography, solid border) */
 #landing {
